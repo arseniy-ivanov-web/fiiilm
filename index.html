@@ -18,8 +18,11 @@ var FRESH = Date.now();
 /* ?mockup — старый вид: рамка телефона 390×844 с нарисованным статус-баром.
    Нужен для сверки с Figma; по умолчанию приложение — настоящая мобильная вёрстка. */
 if (/[?&]mockup\b/.test(location.search)) document.documentElement.classList.add('mockup');
+/* ?dots=2|3|4 — размер клетки растра на верхе пьедестала тира */
+var dotsM = location.search.match(/[?&]dots=(\d)/); if (dotsM) document.documentElement.dataset.dots = dotsM[1];
 document.write('<link rel="stylesheet" href="tokens.css?t=' + FRESH + '">');
 document.write('<link rel="stylesheet" href="app.css?t=' + FRESH + '">');
+document.write('<link rel="stylesheet" href="onboarding.css?t=' + FRESH + '">');
 </script>
 </head>
 <body>
@@ -106,18 +109,30 @@ document.write('<link rel="stylesheet" href="app.css?t=' + FRESH + '">');
   <symbol id="i-folder" viewBox="0 0 24 24" fill="none">
     <path d="M10 5H23L22.4004 8H8.69824L8.52344 8.7832L6.69727 17H8.74707L10.3027 10H22L20 20H2V3H8L10 5Z" fill="currentColor"/>
   </symbol>
+  <!-- Icon/cast из макета (118:6862), обновлён дизайнером 28.11: силуэт — голова-прямоугольник и плечи -->
+  <symbol id="i-cast" viewBox="0 0 24 24" fill="none">
+    <path d="M20 15V20H4V15L12 12L20 15ZM14.5 10.624L12 10L9.5 10.624V4H14.5V10.624Z" fill="currentColor"/>
+  </symbol>
+  <!-- icon/saves и icon/save из макета (обновлены дизайнером 28.11): [≡] и [+] в скобках, 24×24 -->
   <symbol id="i-saves" viewBox="0 0 24 24" fill="none">
-    <path d="M19 21L12 17L5 21V3H19V21Z" fill="currentColor"/>
+    <path d="M6 4V6H4V18H6V20H2V4H6ZM22 20H18V18H20V6H18V4H22V20ZM16 17H8V15H16V17ZM16 13H8V11H16V13ZM16 9H8V7H16V9Z" fill="currentColor"/>
   </symbol>
   <symbol id="i-save" viewBox="0 0 24 24" fill="none">
-    <mask id="v2-stroke0_62_6537" fill="white">
-    <path d="M5 3H19V21L12 17L5 21V3Z"/>
-    </mask>
-    <path d="M5 3H19V21L12 17L5 21V3Z" stroke-width="4" stroke="currentColor" mask="url(#v2-stroke0_62_6537)"/>
-    <path d="M12 7V10M12 10V13M12 10H9M12 10H15" stroke-width="2" stroke="currentColor"/>
+    <path d="M6 4V6H4V18H6V20H2V4H6ZM22 20H18V18H20V6H18V4H22V20ZM13 11H16V13H13V16H11V13H8V11H11V8H13V11Z" fill="currentColor"/>
   </symbol>
   <symbol id="i-send" viewBox="0 0 24 24" fill="none">
     <path d="M17.4375 19.7998L12 16L7 20V12L2 7.7998L21 3L17.4375 19.7998ZM9 11V15L18 6L9 11Z" fill="currentColor"/>
+  </symbol>
+  <!-- конверт и скачивание (29.11): пиксельные, заливкой, ступеньки по 2px — в стиле send/save -->
+  <symbol id="i-mail" viewBox="0 0 24 24" fill="none">
+    <path d="M2 5H22V7H2V5ZM2 17H22V19H2V17ZM2 7H4V17H2V7ZM20 7H22V17H20V7ZM4 7H6V9H4V7ZM6 9H8V11H6V9ZM8 11H10V13H8V11ZM10 13H14V15H10V13ZM14 11H16V13H14V11ZM16 9H18V11H16V9ZM18 7H20V9H18V7Z" fill="currentColor"/>
+  </symbol>
+  <symbol id="i-download" viewBox="0 0 24 24" fill="none">
+    <path d="M11 3H13V13H11V3ZM7 9H9V11H7V9ZM9 11H11V13H9V11ZM11 13H13V15H11V13ZM13 11H15V13H13V11ZM15 9H17V11H15V9ZM3 15H5V19H19V15H21V21H3V15Z" fill="currentColor"/>
+  </symbol>
+  <!-- колокольчик (29.11): пиксельный, ступеньки по 2px, как конверт и скачивание -->
+  <symbol id="i-bell" viewBox="0 0 24 24" fill="none">
+    <path d="M11 3H13V5H11V3ZM8 5H16V7H8V5ZM6 7H8V15H6V7ZM16 7H18V15H16V7ZM4 15H20V17H4V15ZM10 19H14V21H10V19Z" fill="currentColor"/>
   </symbol>
   <symbol id="i-arrow-left" viewBox="0 0 24 24" fill="none">
     <path d="M20 12H4m0 0 6.5-6.5M4 12l6.5 6.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
@@ -146,13 +161,48 @@ document.write('<link rel="stylesheet" href="app.css?t=' + FRESH + '">');
   <symbol id="i-clear" viewBox="0 0 24 24" fill="none">
     <path d="M4.7 4.7L19.3 19.3M19.3 4.7L4.7 19.3" stroke="currentColor" stroke-width="2"/>
   </symbol>
+  <!-- [ + ] — плюс в квадратных скобках, по образцу дизайнера (28.11); иконки скобок шире: 32×24 -->
+  <symbol id="i-plus-bracket" viewBox="0 0 32 24">
+    <path d="M2 4H6V6H4V18H6V20H2V4Z" fill="var(--bracket, currentColor)"/>
+    <path d="M30 4H26V6H28V18H26V20H30V4Z" fill="var(--bracket, currentColor)"/>
+    <path d="M15 8H17V11H20V13H17V16H15V13H12V11H15V8Z" fill="currentColor"/>
+  </symbol>
+  <!-- [■] — выбранный пункт, в пару к [+] -->
+  <!-- [ x ] — убрать (29.11): скобки как у [+]. 3.12: крестик внутри не пиксельный — обычные линии 2px со скруглёнными концами -->
+  <symbol id="i-x-bracket" viewBox="0 0 32 24">
+    <path d="M2 4H6V6H4V18H6V20H2V4Z" fill="var(--bracket, currentColor)"/>
+    <path d="M30 4H26V6H28V18H26V20H30V4Z" fill="var(--bracket, currentColor)"/>
+    <path d="M12.75 8.75L19.25 15.25M19.25 8.75L12.75 15.25" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+  </symbol>
+  <!-- [ > ] — REOPEN ROLE (3.12): скобки как у [+], внутри не пиксельная стрелка-шеврон -->
+  <symbol id="i-chevron-bracket" viewBox="0 0 32 24">
+    <path d="M2 4H6V6H4V18H6V20H2V4Z" fill="var(--bracket, currentColor)"/>
+    <path d="M30 4H26V6H28V18H26V20H30V4Z" fill="var(--bracket, currentColor)"/>
+    <path d="M14.25 8L18.25 12L14.25 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <!-- галочка в квадрате (29.11): утверждённый в закрытой роли, на месте номера.
+       Закрашенный серый квадрат (цвет — currentColor), внутри обычная, не пиксельная белая галочка -->
+  <symbol id="i-check-box" viewBox="0 0 24 24" fill="none">
+    <rect x="3" y="3" width="18" height="18" fill="currentColor"/>
+    <path d="M7.5 12.5L10.5 15.5L16.5 9" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="i-check-bracket" viewBox="0 0 32 24">
+    <path d="M2 4H6V6H4V18H6V20H2V4Z" fill="var(--bracket, currentColor)"/>
+    <path d="M30 4H26V6H28V18H26V20H30V4Z" fill="var(--bracket, currentColor)"/>
+    <path d="M12 8H20V16H12V8Z" fill="currentColor"/>
+  </symbol>
+  <!-- [ ] — невыбранный пункт; скобки красятся через --bracket (в списках выбора — чёрные) -->
+  <symbol id="i-bracket" viewBox="0 0 32 24">
+    <path d="M2 4H6V6H4V18H6V20H2V4Z" fill="var(--bracket, currentColor)"/>
+    <path d="M30 4H26V6H28V18H26V20H30V4Z" fill="var(--bracket, currentColor)"/>
+  </symbol>
   <symbol id="i-plus-pixel" viewBox="0 0 12 12">
     <path d="M7 5H12V7H7V12H5V7H0V5H5V0H7V5Z" fill="currentColor"/>
   </symbol>
 </defs></svg>
 
 <script>
-['data.js', 'store.js', 'ui.js'].forEach(function (f) {
+['data.js', 'store.js', 'ui.js', 'onboarding.js', 'onb-b.js', 'onb-c.js', 'onb-d.js'].forEach(function (f) {
   document.write('<scr' + 'ipt src="' + f + '?t=' + FRESH + '"><\/scr' + 'ipt>');
 });
 </script>

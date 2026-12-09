@@ -233,15 +233,61 @@ const MOVIE_POPULARITY = {
   mickey: 60, poorthings: 55, ferrari: 45, toystory: 85, memento: 40, mank: 15,
 };
 
-/* ---------- касса: бюджет и мировые сборы, млн $ (как budget / revenue в TMDB) ----------
-   Цифры примерные, по открытым источникам, не из TMDB. Нет строки — кассы нет
-   или она неизвестна (стриминг, док, инди, ещё в прокате) — такие фильмы не считаем. */
-const BOX_OFFICE = {
-  sinners: [90, 366], oppenheimer: [100, 975], tenet: [205, 365], interstellar: [165, 731],
-  inception: [160, 837], dunkirk: [100, 527], toystory: [30, 394], dune2: [190, 714],
-  barbie: [145, 1446], challengers: [55, 96], mickey: [118, 133], poorthings: [35, 117],
-  pulp: [8, 214], lalaland: [30, 448], madmax: [150, 380], ferrari: [98, 226], memento: [9, 40],
-};
+/* ---------- тестовый каст «Крёстного отца» (1972) ----------
+   Реальные кандидаты по разделу Casting в английской Википедии,
+   см. ../test-cast/godfather-1972.md. «Известен по» — работа до 1972 года. */
+PEOPLE.push(
+  ['brando',      'MARLON BRANDO',        'ACTING',     'On the Waterfront',              1954, ''],
+  ['pacino',      'AL PACINO',            'ACTING',     'The Panic in Needle Park',       1971, ''],
+  ['caan',        'JAMES CAAN',           'ACTING',     'Brian’s Song',                   1971, ''],
+  ['duvall',      'ROBERT DUVALL',        'ACTING',     'True Grit',                      1969, ''],
+  ['keaton',      'DIANE KEATON',         'ACTING',     'Lovers and Other Strangers',     1970, ''],
+  ['cazale',      'JOHN CAZALE',          'ACTING',     'The Indian Wants the Bronx (stage)', 1968, ''],
+  ['shire',       'TALIA SHIRE',          'ACTING',     'Gas-s-s-s',                      1970, ''],
+  ['almartino',   'AL MARTINO',           'ACTING',     'Spanish Eyes (song)',            1965, ''],
+  ['damone',      'VIC DAMONE',           'ACTING',     'Kismet',                         1955, ''],
+  ['borgnine',    'ERNEST BORGNINE',      'ACTING',     'Marty',                          1955, ''],
+  ['olivier',     'LAURENCE OLIVIER',     'ACTING',     'Hamlet',                         1948, ''],
+  ['bronson',     'CHARLES BRONSON',      'ACTING',     'Once Upon a Time in the West',   1968, ''],
+  ['gcscott',     'GEORGE C. SCOTT',      'ACTING',     'Patton',                         1970, ''],
+  ['conte',       'RICHARD CONTE',        'ACTING',     'Ocean’s 11',                     1960, ''],
+  ['quinn',       'ANTHONY QUINN',        'ACTING',     'Zorba the Greek',                1964, ''],
+  ['vallone',     'RAF VALLONE',          'ACTING',     'A View from the Bridge',         1962, ''],
+  ['welles',      'ORSON WELLES',         'ACTING',     'Citizen Kane',                   1941, ''],
+  ['delon',       'ALAIN DELON',          'ACTING',     'Le Samouraï',                    1967, ''],
+  ['oneal',       'RYAN O’NEAL',          'ACTING',     'Love Story',                     1970, ''],
+  ['redford',     'ROBERT REDFORD',       'ACTING',     'Butch Cassidy and the Sundance Kid', 1969, ''],
+  ['beatty',      'WARREN BEATTY',        'ACTING',     'Bonnie and Clyde',               1967, ''],
+  ['nicholson',   'JACK NICHOLSON',       'ACTING',     'Five Easy Pieces',               1970, ''],
+  ['reynolds',    'BURT REYNOLDS',        'ACTING',     'Sam Whiskey',                    1969, ''],
+  ['hoffman',     'DUSTIN HOFFMAN',       'ACTING',     'The Graduate',                   1967, ''],
+  ['sheen',       'MARTIN SHEEN',         'ACTING',     'Catch-22',                       1970, ''],
+  ['stockwell',   'DEAN STOCKWELL',       'ACTING',     'Compulsion',                     1959, ''],
+  ['caridi',      'CARMINE CARIDI',       'ACTING',     'Broadway stage',                 1970, ''],
+  ['deniro',      'ROBERT DE NIRO',       'ACTING',     'Bloody Mama',                    1970, ''],
+  ['jmartino',    'JOHNNY MARTINO',       'ACTING',     'The Godfather',                  1972, ''],
+  ['leone',       'SERGIO LEONE',         'DIRECTING',  'Once Upon a Time in the West',   1968, ''],
+  ['bogdanovich', 'PETER BOGDANOVICH',    'DIRECTING',  'The Last Picture Show',          1971, ''],
+  ['yates',       'PETER YATES',          'DIRECTING',  'Bullitt',                        1968, ''],
+  ['rbrooks',     'RICHARD BROOKS',       'DIRECTING',  'In Cold Blood',                  1967, ''],
+  ['penn',        'ARTHUR PENN',          'DIRECTING',  'Bonnie and Clyde',               1967, ''],
+  ['schaffner',   'FRANKLIN J. SCHAFFNER','DIRECTING',  'Patton',                         1970, ''],
+  ['costagavras', 'COSTA-GAVRAS',         'DIRECTING',  'Z',                              1969, ''],
+  ['preminger',   'OTTO PREMINGER',       'DIRECTING',  'Anatomy of a Murder',            1959, ''],
+  ['coppola',     'FRANCIS FORD COPPOLA', 'DIRECTING',  'The Rain People',                1969, ''],
+  ['puzo',        'MARIO PUZO',           'WRITING',    'The Godfather (novel)',          1969, ''],
+  ['ruddy',       'ALBERT S. RUDDY',      'PRODUCTION', 'Hogan’s Heroes',                 1965, ''],
+);
+MOVIES.push(
+  ['godfather', 'The Godfather', 1972, ['DRAMA', 'CRIME'], '',
+    [['coppola', 'DIRECTOR'], ['puzo', 'SCREENPLAY'], ['ruddy', 'PRODUCER']],
+    [['brando', 'VITO CORLEONE'], ['pacino', 'MICHAEL CORLEONE'], ['caan', 'SONNY CORLEONE'],
+     ['duvall', 'TOM HAGEN'], ['keaton', 'KAY ADAMS'], ['shire', 'CONNIE CORLEONE'],
+     ['cazale', 'FREDO CORLEONE'], ['almartino', 'JOHNNY FONTANE'], ['conte', 'EMILIO BARZINI'],
+     ['jmartino', 'PAULIE GATTO']],
+    '87%', 'R', '2h 55m', 'United States', 'An offer you can’t refuse.'],
+);
+MOVIE_POPULARITY.godfather = 90;
 
 /* ---------- 1000 выдуманных людей для теста объёма ----------
    Вместо TMDB: имена случайные, фото нет (плейсхолдер), фильмографии нет.
@@ -287,8 +333,7 @@ const people = PEOPLE.map(([id, name, dept, known, year, photo]) =>
 
 const movies = MOVIES.map(([id, title, year, genres, poster, crew, cast, tmdb, rated, runtime, country, tagline]) =>
   ({ id, title, year, genres, poster, crew, cast, tmdb, rated, runtime, country, tagline,
-     pop: MOVIE_POPULARITY[id] || 1,
-     budget: (BOX_OFFICE[id] || [])[0] || 0, revenue: (BOX_OFFICE[id] || [])[1] || 0 }));
+     pop: MOVIE_POPULARITY[id] || 1 }));
 
 const byId = {
   person: Object.fromEntries(people.map(p => [p.id, p])),
@@ -304,27 +349,6 @@ function creditsOf(personId) {
       const role = (m.crew.find(c => c[0] === personId) || m.cast.find(c => c[0] === personId))[1];
       return { movie: m, role };
     });
-}
-
-/* ---------- окупаемость актёра (гипотеза дизайнера, FIIILM-CONTEXT §12) ----------
-   Фильмы за последние 5 лет, где он в главной или второстепенной роли
-   (первые 6 в титрах, без SELF / EXTRA / CAMEO), и у фильма известны бюджет и сборы.
-   Сборы / бюджет: ≥ 2.5× — окупился (кинотеатры забирают около половины), ≥ 5× — хит. */
-const BOX_YEARS = 5, BOX_TOP = 6, BOX_OK = 2.5, BOX_HIT = 5;
-const NOT_A_ROLE = ['SELF', 'EXTRA', 'CAMEO'];
-function boxOfficeOf(personId, now = new Date().getFullYear()) {
-  const films = movies.filter(m => {
-    const i = m.cast.findIndex(c => c[0] === personId);
-    return i >= 0 && i < BOX_TOP && !NOT_A_ROLE.includes(m.cast[i][1]) && m.year > now - BOX_YEARS - 1 && m.year <= now;
-  });
-  const known = films.filter(m => m.budget && m.revenue);
-  const ratio = m => m.revenue / m.budget;
-  return {
-    total: films.length, known: known.length,
-    recouped: known.filter(m => ratio(m) >= BOX_OK).length,
-    hits: known.filter(m => ratio(m) >= BOX_HIT).length,
-    years: BOX_YEARS,
-  };
 }
 
 /* ---------- поиск ----------
@@ -389,4 +413,4 @@ function searchMovies(q) {
     matchScore(m.title, q) || (String(m.year) === s ? 1 : 0) || m.genres.some(g => matchScore(g, q)) * 0.4);
 }
 
-window.FIIILM_DATA = { DEPARTMENTS, people, movies, byId, creditsOf, boxOfficeOf, searchPeople, searchMovies };
+window.FIIILM_DATA = { DEPARTMENTS, people, movies, byId, creditsOf, searchPeople, searchMovies };

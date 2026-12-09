@@ -1149,8 +1149,10 @@ button, .btn-reset { font: inherit; color: inherit; background: none; border: 0;
   gap: 24px; padding: 6px 16px;
 }
 .tabbar button { padding: 0; display: flex; align-items: center; }
-.tabbar__ic { width: 24px; height: 24px; color: rgba(255, 255, 255, .55); }
-.tabbar__ic.is-active { color: #fff; }
+/* неактивная иконка гаснет целиком (opacity на svg), а не цветом:
+   у иконки cast фигуры перекрываются, и полупрозрачный цвет давал наложение */
+.tabbar__ic { width: 24px; height: 24px; color: #fff; opacity: .55; }
+.tabbar__ic.is-active { opacity: 1; }
 .tabbar__me { width: 24px; height: 24px; border-radius: 40px; object-fit: cover; display: block; }
 .tabbar__me.is-active { box-shadow: 0 0 0 2px #fff; }
 
@@ -1606,18 +1608,6 @@ html.mockup .sheet { padding-bottom: 28px; }
 .share__people.is-open .share__chev { transform: rotate(90deg); }
 .share__list .share__row:last-child { border-bottom: 0; }
 
-/* окупаемость в карточке актёра: строка «BOX OFFICE ··· 2 OF 3 RECOUPED» */
-.boxline { margin-top: 14px; padding: 10px 0; border-top: 1px solid var(--border-subtle); border-bottom: 1px solid var(--border-subtle); }
-.boxline__row { display: flex; flex-direction: column; gap: 2px; }
-.boxline__label {
-  font-family: var(--font-mono); font-weight: 500; font-size: 13px; line-height: 16px;
-  letter-spacing: 1.3px; color: var(--text-secondary);
-}
-.boxline__value {
-  font-family: var(--font-pixel); font-size: 21px; line-height: 24px; letter-spacing: .42px; color: var(--text-primary);
-}
-.boxline__value.is-empty { color: var(--text-disabled); }
-.boxline__note { margin: 2px 0 0; font-family: var(--font-mono); font-size: 11px; line-height: 14px; letter-spacing: .3px; color: var(--text-secondary); }
 
 /* карточка человека: фото скроллится вместе с контентом, ничего не закреплено */
 .person-scroll { margin-top: calc(-1 * var(--statusbar-h)); }
@@ -1681,3 +1671,458 @@ html.mockup .sheet { padding-bottom: 28px; }
 /* название роли в касте — кнопка: переименовать / удалить */
 button.dept-row__name { text-align: left; font: inherit; color: inherit; letter-spacing: inherit; cursor: pointer; }
 .role-row.is-danger .px { color: inherit; }
+
+/* каст по экрану дизайнера (28.11): карточки во всю ширину, без «#» у роли.
+   Боковой отступ появляется только у поднятой карточки — она чуть уменьшается при перетаскивании. */
+.scroll--cast { padding-left: 0; padding-right: 0; }
+.scroll--cast .card-group, .scroll--cast .card-group > .cand { border-radius: 0; }
+.scroll--cast .dept-row { padding: 16px 16px 8px; }
+.scroll--cast .dept-row--crew { margin-top: 0; }
+.scroll--cast .cand { padding: 12px 16px; }
+.scroll--cast .cand__voters { right: 16px; bottom: 12px; }
+.scroll--cast .group-empty { padding-left: 16px; padding-right: 16px; }
+
+/* ---------- тир 1/2/3 (третья встреча): без цвета, ставят руками ---------- */
+.cand__status .tier {
+  flex: none; color: var(--text-secondary);
+  font-family: var(--font-mono); font-weight: 500; font-size: 14px; line-height: 18px; letter-spacing: .84px;
+}
+.cand__status .tier + span:not(:empty)::before { content: '· '; color: var(--text-disabled); }
+/* ?tier=bars — шкала: T1 = три палочки */
+.tier--bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; }
+.tier--bars i { display: block; width: 4px; background: var(--border-default); }
+.tier--bars i:nth-child(1) { height: 6px; }
+.tier--bars i:nth-child(2) { height: 10px; }
+.tier--bars i:nth-child(3) { height: 14px; }
+.tier--bars i.is-on { background: var(--text-secondary); }
+.cand__status .tier--bars + span:not(:empty)::before { content: ''; }
+
+/* шит кандидата */
+.cand-sheet__head { display: flex; flex-direction: column; gap: 2px; padding-bottom: 8px; }
+.cand-sheet__name {
+  font-family: var(--font-pixel); font-size: 28px; line-height: 28px; color: var(--text-primary);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.cand-sheet__role {
+  font-family: var(--font-mono); font-size: 11px; line-height: 14px; letter-spacing: .66px;
+  color: var(--text-secondary); text-transform: uppercase;
+}
+.tier-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding-top: 8px; }
+.tier-seg__btn {
+  height: 48px; background: var(--bg-canvas);
+  font-family: var(--font-pixel); font-size: 21px; line-height: 24px; letter-spacing: .42px; color: var(--text-primary);
+}
+.tier-seg__btn.is-on { background: var(--bg-accent); color: var(--text-on-accent); }
+
+/* крестик шитов: прямоугольник 48×40 как кнопки шапки каста; серый фон канваса, синяя иконка */
+.sheet { position: absolute; }
+.sheet__close {
+  position: absolute; top: 12px; right: var(--gutter); z-index: 2;
+  width: 48px; height: 40px; display: flex; align-items: center; justify-content: center;
+  background: var(--bg-canvas); color: var(--icon-accent);
+}
+.sheet__close .ic { color: var(--icon-accent); }
+/* первая строка шита не заезжает под крестик */
+.sheet > .sheet__grabber + .sheet__close + .sheet__label,
+.sheet > .sheet__grabber + .sheet__close + .cand-sheet__head {
+  padding-right: 56px; min-height: 40px; margin-top: -21px;   /* строка по центру крестика */
+}
+.sheet > .sheet__grabber + .sheet__close + .sheet__label { display: flex; align-items: center; }
+.sheet > .sheet__grabber + .sheet__close + .cand-sheet__head { justify-content: center; }
+/* в шаринге крестик стоит в строке заголовка */
+.share .sheet__close { position: static; }
+
+/* шит кандидата: фото слева от имени, пропорции как у фото в карточке (72×80) */
+.sheet > .sheet__grabber + .sheet__close + .cand-sheet__head { flex-direction: row; align-items: center; justify-content: flex-start; gap: 12px; margin-top: -14px; /* ниже ручки шита */ }
+.cand-sheet__photo { width: 40px; height: 44px; flex: none; object-fit: cover; background: var(--bg-placeholder); display: block; }
+.cand-sheet__who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+
+/* [+] / [■] / [ ] — пиксельные скобки (28.11): в списках выбора скобки видны всегда */
+.role-row--radio .ic, .role-row--plus .ic { visibility: visible; color: var(--icon-accent); }
+
+/* ---------- тир пьедесталом (28.11, по референсу с подиумом, светлый вариант).
+   Порядок 1-2-3 слева направо, T1 самый высокий. У блока скошенная верхняя грань
+   и крупная цифра в теле. Выбранный заливается синим снизу вверх CSS-переходом
+   (шит при нажатии не перерисовывается), грань синеет, когда заливка доходит до верха. */
+.tier-seg { align-items: end; gap: 0; padding-top: 12px; }
+.tier-seg__btn {
+  display: flex; flex-direction: column; padding: 0; background: none; height: auto;
+}
+.tier-seg__top {
+  flex: none; height: 12px; background: var(--bg-canvas);   /* верх светлее — свет сверху */
+  /* скос 45° (12 на 12) только с открытой стороны: у T1 с обеих,
+     у T2 и T3 слева стоит колонна выше — там угол прямой */
+  clip-path: polygon(12px 0, calc(100% - 12px) 0, 100% 100%, 0 100%);
+  transition: background .12s ease;
+}
+.tier-seg__body {
+  position: relative; overflow: hidden; display: flex; justify-content: center; align-items: center;
+  background: #E6E9EF;                                       /* фронт темнее верха; цифра по центру колонны */
+}
+.tier-seg__btn--2 .tier-seg__top, .tier-seg__btn--3 .tier-seg__top {
+  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 100%, 0 100%);
+}
+/* промежуток между колоннами — светло-серая полоса, а не белый просвет */
+.tier-seg__btn--2 .tier-seg__body, .tier-seg__btn--3 .tier-seg__body { box-shadow: inset 2px 0 0 var(--bg-canvas); }
+.tier-seg__btn--1 .tier-seg__body { height: 88px; }
+.tier-seg__btn--2 .tier-seg__body { height: 63px; }   /* вместе с гранью 12: T1 100, T2 75, T3 50 */
+.tier-seg__btn--3 .tier-seg__body { height: 38px; }
+.tier-seg__body::before {
+  content: ''; position: absolute; inset: 0; background: var(--bg-accent);
+  transform: scaleY(0); transform-origin: 50% 100%;
+  transition: transform .26s cubic-bezier(.2, .8, .2, 1);
+}
+.tier-seg__num {
+  position: relative; font-family: var(--font-pixel); font-size: 40px; line-height: 40px; height: 32px;
+  display: flex; align-items: center; transform: translateY(-1px);   /* у VT323 глиф сидит ~1px ниже центра строки */
+  color: #A9B0BE; transition: color .2s ease;   /* серая цифра, чуть темнее прежней #C4CAD6 */
+}
+.tier-seg__btn.is-on { background: none; }
+.tier-seg__btn.is-on .tier-seg__body::before { transform: scaleY(1); }
+.tier-seg__btn.is-on .tier-seg__num { color: var(--text-on-accent); transition-delay: .06s; }
+.tier-seg__btn.is-on .tier-seg__top { background: var(--blue-500); transition-delay: .2s; }
+@media (prefers-reduced-motion: reduce) {
+  .tier-seg__body::before, .tier-seg__num, .tier-seg__top { transition: none; }
+}
+/* строка «SET BY» держит место, даже когда тир снят, — окно не меняет высоту */
+.tier-by { min-height: 38px; }
+@media (prefers-reduced-motion: reduce) {
+  .tier-seg__btn, .tier-seg__btn::before { transition: none; }
+}
+.ic.ic--wide { width: 32px; flex: none; }
+.ic.ic--sm.ic--wide { width: 21px; }
+/* последняя строка перед футером — без своей линии, иначе две линии подряд */
+.sheet > .role-row:has(+ .sheet__footer), .sheet > .sheet-row:has(+ .sheet__footer) { border-bottom: 0; }
+
+/* поле текста в шите (комментарий, цель): как поле новой роли — фон канваса, моно 16, без рамки */
+.sheet-text {
+  display: block; width: 100%; min-height: 120px; resize: none; margin-top: 8px;
+  padding: 12px; border: 0; outline: 0; border-radius: 0;
+  background: var(--bg-canvas); color: var(--text-primary);
+  font-family: var(--font-mono); font-size: 16px; line-height: 22px;
+}
+.sheet-text::placeholder { color: var(--text-disabled); font-size: 13px; letter-spacing: 1.3px; }
+.sheet-text:focus-visible { box-shadow: inset 0 -2px 0 var(--border-accent); }
+.sheet__footer--bare { border-top: 0; margin-top: 16px; padding-top: 0; }
+/* радио-скобки: скобки чёрные, квадрат выбранного синий 8×8; [ + ] остаётся синим целиком */
+.role-row--radio .ic { --bracket: var(--text-default); }
+/* без разделителя перед кнопкой внизу шита — во всех шитах */
+.sheet__footer { border-top: 0; padding-top: 0; margin-top: 24px; }
+/* скобки у всех иконок [ + ] / [ ■ ] / [ ] — чёрные, знак внутри синий */
+.ic--wide { --bracket: var(--text-default); }
+
+/* верх пьедестала — пиксельный растр, как тень у плашки в референсе (28.11), в синем оттенке.
+   Растр у всех: у невыбранных точки серые, у выбранного — цвета акцента, проявляются поверх (::after),
+   когда заливка дошла до верха. */
+.tier-seg__top {
+  position: relative;
+  /* невыбранный — тот же растр 2×2, но серый: точки gray-100 на белом, по тону как прежний серый верх */
+  background: #fff repeating-conic-gradient(var(--gray-100) 0 25%, transparent 0 50%) 0 0 / calc(var(--dot) * 2) calc(var(--dot) * 2);
+}
+.tier-seg__top::after {
+  content: ''; position: absolute; inset: 0; opacity: 0;
+  background: #fff repeating-conic-gradient(var(--bg-accent) 0 25%, transparent 0 50%) 0 0 / calc(var(--dot) * 2) calc(var(--dot) * 2);
+  transition: opacity .12s ease;
+}
+.tier-seg__btn.is-on .tier-seg__top { background: #fff repeating-conic-gradient(var(--gray-100) 0 25%, transparent 0 50%) 0 0 / calc(var(--dot) * 2) calc(var(--dot) * 2); }
+.tier-seg__btn.is-on .tier-seg__top::after { opacity: 1; transition-delay: .2s; }
+@media (prefers-reduced-motion: reduce) { .tier-seg__top::after { transition: none; } }
+
+/* комментарии начинаются с «> » — отсылка к старым текстовым интерфейсам (28.11) */
+.cmt__text::before, .cand__comment::before { content: '> '; color: var(--text-primary); }
+
+/* «+» в строках поиска — та же иконка [ + ], что и в остальных списках; сохранённый фильм — [ ■ ] */
+.add-bracket { flex: none; display: flex; align-items: center; justify-content: center; padding: 0; color: var(--icon-accent); }
+
+/* поиск: FILTER, заголовки секций и «No … found» — на одной линии, 16 от края экрана
+   (список с полями 12, поэтому внутри ещё 4) */
+.scroll--cards .shead { padding-left: 4px; padding-right: 4px; }
+.scroll--cards .no-results { padding-left: 4px; padding-right: 4px; }
+
+/* теги — серые везде (28.11): [ACTION] в списке проектов, жанры и департаменты, чипы тегов при создании */
+.prj__meta { color: var(--text-secondary); }
+.chip--outline { color: var(--text-secondary); border-color: var(--border-default); }
+
+/* размер клетки растра на верхе пьедестала: 2×2 (выбрал дизайнер), ?dots=3 / ?dots=4 — для сравнения */
+.tier-seg { --dot: 2px; }
+html[data-dots="3"] .tier-seg { --dot: 3px; }
+html[data-dots="2"] .tier-seg { --dot: 2px; }
+html[data-dots="4"] .tier-seg { --dot: 4px; }
+/* скобки [ ] / [ ■ ] / [ + ] снова синие во всём приложении (28.11, решение дизайнера) */
+.ic--wide, .role-row--radio .ic { --bracket: currentColor; }
+/* коллекция — карточки как в касте: во всю ширину, внутри 16 по бокам и 12 сверху/снизу */
+.scroll--cast .card-group .row { padding: 12px 16px; }
+.scroll--cast .empty-note { padding-left: 16px; padding-right: 16px; }
+
+/* ---------- страница человека (29.11): некликабельные тексты чёрные.
+   Имя и био не нажимаются, поэтому text/default, синим остаётся только кликабельное (фильмы, кнопки) */
+.person-scroll .title,
+.person-scroll .bio { color: var(--text-default); }
+
+/* ---------- окно тира и статуса (29.11): линии не между статусами, а между секциями.
+   Шапка | TIER | STATUS разделены линией, у самих статусов линий нет.
+   Над линией 20px, под ней 16px до подписи секции. Перед кнопкой CHANGE ROLE линии нет */
+.cand-sheet > .role-row { border-bottom: 0; }
+.cand-sheet > .sheet__sub { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border-subtle); }
+/* под шапкой линии нет (29.11): TIER идёт сразу после имени, как было */
+.cand-sheet > .cand-sheet__head + .sheet__sub { margin-top: 0; padding-top: 16px; border-top: 0; }
+
+/* секция ROLE: роль слева, справа синяя текстовая кнопка CHANGE ROLE.
+   Роль сама не нажимается, поэтому чёрная, как некликабельный текст на странице человека */
+.role-line { display: flex; align-items: center; gap: 12px; font-size: 19px; }
+.role-line__name { flex: 1; min-width: 0; color: var(--text-default); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.role-line__btn { flex: none; padding: 10px 0 10px 12px; font-size: 19px; color: var(--text-primary); background: none; }
+
+/* ---------- строки выбора во всех окнах (29.11), по образцу окна статуса.
+   У строк с [ ], [■] и [+] нет линий между собой, отступ 6px сверху и снизу.
+   Линия только между секциями: над подписью следующей секции (OTHER ROLES в выборе роли)
+   и над действием, которое не выбор (REMOVE FROM PROJECT в доступе).
+   Над линией 20px, под ней 16px — как в окне статуса. Меню «⋯» и строки-действия не трогаем */
+.role-row--radio, .role-row--plus { border-bottom: 0; padding: 6px 0; }
+.sheet__sub + .role-row--radio, .sheet__sub + .role-row--plus { margin-top: 4px; }
+.role-row--radio + .sheet__sub, .role-row--plus + .sheet__sub {
+  margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border-subtle);
+}
+.role-row--radio + .role-row.is-danger {
+  margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border-subtle); border-bottom: 0;
+}
+
+/* шапка окна тира и статуса (29.11): крестик на обычном месте (12px сверху, как во всех окнах),
+   верх фото на одной линии с верхом крестика. Лишний отступ под фото убран: до TIER 16px */
+.sheet > .sheet__grabber + .sheet__close + .cand-sheet__head { margin-top: -21px; padding-bottom: 0; }
+
+/* ---------- квадратные фото в карточке каста (29.11, пробуем).
+   Было 72×80, стало 72×72: текст на месте, карточка ниже на 8px (104 → 96).
+   Вариант 80×80 тоже пробовали. Фото в шапке окна тира и статуса тоже квадратное: 40×44 → 44×44 */
+.cand__photo { width: 72px; height: 72px; }
+.cand-sheet__photo { width: 44px; height: 44px; }
+
+/* ---------- 29.11: квадратные фото везде. В поиске тоже 72×72 (было 72×80).
+   Большое фото на странице человека (390×460) не трогаем — это обложка, а не превью */
+.srow__photo { width: 72px; height: 72px; }
+
+/* карточка каста: номер серый — это не кнопка; подсказка SET TIER синяя — это кнопка */
+.cand__pos { color: var(--text-secondary); }
+.cand__status.is-hint { color: var(--text-primary); }
+/* тап по карточке открывает окно тира и статуса; страница актёра — по фото и имени в шапке окна */
+.cand-sheet__head[data-act] { cursor: pointer; }
+
+/* ---------- анимация открытия модалок (29.11).
+   Шит выезжает снизу с замедлением в конце, затемнение проявляется.
+   Меню «⋯» выпадает из кнопки: появляется и чуть съезжает вниз. Закрытие — без анимации */
+@keyframes ov-fade  { from { opacity: 0; } }
+@keyframes sheet-up { from { transform: translateY(100%); } }
+@keyframes menu-in  { from { opacity: 0; transform: translateY(-6px); } }
+.overlay.is-enter .overlay__scrim { animation: ov-fade .2s ease-out both; }
+.overlay.is-enter .sheet,
+.overlay.is-swap .sheet { animation: sheet-up .28s cubic-bezier(.2, .8, .2, 1) both; }
+.overlay.is-enter .menu { animation: menu-in .14s ease-out both; }
+/* закрытие: шит уезжает вниз с разгоном, затемнение гаснет, меню исчезает вверх.
+   Чуть быстрее открытия — закрытие не должно задерживать */
+@keyframes ov-fade-out { to { opacity: 0; } }
+@keyframes sheet-down  { to { transform: translateY(100%); } }
+@keyframes menu-out    { to { opacity: 0; transform: translateY(-6px); } }
+.overlay.is-leave { pointer-events: none; }
+.overlay.is-leave .overlay__scrim { animation: ov-fade-out .2s ease-in both; }
+.overlay.is-leave .sheet { animation: sheet-down .2s cubic-bezier(.4, 0, 1, 1) both; }
+.overlay.is-leave .menu  { animation: menu-out .12s ease-in both; }
+@media (prefers-reduced-motion: reduce) {
+  .overlay.is-enter .overlay__scrim, .overlay.is-enter .sheet,
+  .overlay.is-swap .sheet, .overlay.is-enter .menu,
+  .overlay.is-leave .overlay__scrim, .overlay.is-leave .sheet, .overlay.is-leave .menu { animation: none; }
+}
+
+/* «>» перед комментарием в окне комментариев — чёрный, как сам текст (29.11). В карточке остаётся синим, там и текст синий */
+.cmt__text::before { color: var(--text-default); }
+
+/* team picks (29.11): строка тира и статуса занимает место до аватарок голосовавших, а не до фиксированных 72px.
+   Аватарки 24px с нахлёстом 4px: ширина ряда 4 + 20 × n, справа у карточки 16px. Зазор до аватарок 8px */
+.cand--team .cand__status { max-width: calc(100% + 24px - var(--voters, 0) * 20px); }
+
+/* ---------- высокое окно тира, статуса и роли (29.11), как шторка в iOS.
+   Окно прокручивается целиком, а не только список. Сначала видна верхняя часть
+   (до начала списка ролей), потянув вверх — окно доезжает почти до верха экрана:
+   останавливается в 10px под статус-баром, дальше прокручивается содержимое.
+   Шапка (шторка, фото с именем, крестик) при этом закреплена сверху */
+.sheet-scroller {
+  position: absolute; left: 0; right: 0; bottom: 0; top: calc(var(--statusbar-h) + 10px);
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
+}
+.sheet-scroller::-webkit-scrollbar { display: none; }
+.sheet.sheet--tall {
+  position: relative; left: auto; right: auto; bottom: auto;
+  min-height: 100%; padding-top: 0; padding-bottom: calc(var(--safe-bottom, 0px) + 16px);
+}
+.sheet-top {
+  position: sticky; top: 0; z-index: 3; background: var(--bg-surface);
+  margin: 0 calc(-1 * var(--gutter)); padding: 10px var(--gutter) 8px;
+  touch-action: none;   /* шапку тянут пальцем: вверх — раскрыть, вниз — закрыть */
+}
+.sheet-top > .sheet__grabber + .sheet__close + .cand-sheet__head {
+  flex-direction: row; align-items: center; justify-content: flex-start; gap: 12px;
+  padding: 0 56px 0 0; min-height: 40px; margin-top: -21px;
+}
+.cand-sheet > .sheet-top + .sheet__sub { margin-top: 0; padding-top: 8px; border-top: 0; }
+/* список ролей внутри окна: подписи IN THIS CAST / OTHER ROLES — подгруппы секции ROLE */
+.role-list .role-new { padding-top: 8px; }
+.cand-sheet > .sheet__sub + .role-list { margin-top: 4px; }
+/* поле новой роли прячется до нажатия на [+] NEW ROLE (29.11) */
+.role-new[hidden] { display: none; }
+.role-row--new + .role-new { padding-top: 4px; }
+/* OTHER ROLES отделены линией и тогда, когда перед ними поле новой роли (открытое или спрятанное) */
+.role-new + .sheet__sub { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border-subtle); }
+
+/* анимация: высокое окно выезжает и уезжает целиком вместе с прокруткой.
+   Выезжает на видимую высоту (--peek), а не на всю длину окна — иначе первую часть пути его не видно */
+@keyframes scroller-up { from { transform: translateY(var(--peek, 100%)); } }
+.overlay .sheet.sheet--tall { animation: none; }
+.overlay.is-enter .sheet-scroller, .overlay.is-swap .sheet-scroller { animation: scroller-up .28s cubic-bezier(.2, .8, .2, 1) both; }
+.overlay.is-leave .sheet-scroller { animation: sheet-down .2s cubic-bezier(.4, 0, 1, 1) both; }
+@media (prefers-reduced-motion: reduce) { .overlay .sheet-scroller { animation: none !important; } }
+
+/* шторка во всех окнах на 3px выше (29.11) — сдвиг только визуальный, остальное не съезжает */
+.sheet__grabber { position: relative; top: -3px; }
+
+/* поиск и добавление в каст (29.11): карточки на всю ширину, как в касте и подборках.
+   Внутри карточки 16px по бокам и 12px сверху и снизу, подписи групп и «ничего не найдено» — с отступом 16 */
+.scroll--cast .srow { padding: 12px 16px; }
+.scroll--cast .shead { padding-left: 16px; padding-right: 16px; }
+.scroll--cast .no-results { padding-left: 16px; padding-right: 16px; }
+
+/* список кастов (29.11): кнопок сверху больше нет — список начинается в 16px под статус-баром */
+.scroll.folders-scroll { padding-top: 16px; }
+
+/* добавление в каст (29.11): поле поиска как в обычном поиске — на той же высоте (y=126),
+   над ним кнопка назад вместо бинокля. Под тегами ALL SAVED и т. д. 8px до карточек */
+.sh--add { padding-top: 64px; }
+.col-chips { padding-bottom: 8px; }
+
+/* [ x ] REMOVE FROM CAST внизу окна тира и статуса (29.11): красная, отделена линией от выбора роли.
+   Первое нажатие — TAP AGAIN TO REMOVE, второе убирает */
+.cand-sheet .cand-remove {
+  margin-top: 20px; padding: 16px 0 6px; border-top: 1px solid var(--border-subtle); border-bottom: 0;
+}
+.cand-sheet .cand-remove .ic { color: currentColor; --bracket: currentColor; }
+
+/* «⋯» у строки подборки (29.11) — как у карточки каста в списке кастов: синяя, 24px */
+.row__more { padding: 8px 0 8px 8px; color: var(--icon-accent); }
+.row__more .ic { color: var(--icon-accent); }
+
+/* красная строка «убрать / удалить» в окнах (29.11): [ x ] вместо корзины, линия сверху, без линии снизу.
+   Одинаково в окне тира и статуса (REMOVE FROM CAST), в окне роли (DELETE ROLE) и в доступе участника (REMOVE FROM PROJECT) */
+.role-row--remove { margin-top: 20px; padding: 16px 0 6px; border-top: 1px solid var(--border-subtle); border-bottom: 0; }
+.role-row--remove .ic { color: currentColor; --bracket: currentColor; }
+
+/* поле роли (новая роль и переименование) — набранный текст чёрный (29.11) */
+.role-new__input { color: var(--text-default); }
+
+/* ---------- закрытая роль (третья встреча): закрывают кнопкой, остальные свёрнуты ---------- */
+.role-closed {
+  display: inline-flex; align-items: center; gap: 4px; flex: none;
+  font: inherit; letter-spacing: inherit; color: var(--text-primary);
+}
+.cand__pos--cast { display: flex; align-items: center; color: var(--icon-accent); }
+.cand__status.is-cast span { color: var(--text-primary); }
+.cand.is-out { opacity: .5; }
+.group-more {
+  display: block; width: 100%; padding: 12px 16px; text-align: left;
+  margin-top: 2px; background: var(--bg-surface);
+  font-family: var(--font-mono); font-weight: 500; font-size: 14px; line-height: 18px; letter-spacing: .84px;
+  color: var(--text-secondary); text-transform: uppercase;
+}
+.cast-btn { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 8px; }
+.cast-btn .ic { color: var(--icon-on-accent); }
+.cast-hint { padding-top: 8px; }
+.cast-done {
+  display: flex; align-items: center; gap: 8px; padding-top: 8px;
+  font-family: var(--font-mono); font-weight: 500; font-size: 14px; line-height: 18px; letter-spacing: .84px;
+  color: var(--text-primary);
+}
+.cast-done .ic { color: var(--icon-accent); }
+.cast-reopen { margin-top: 8px; }
+
+/* CLOSE <РОЛЬ> закреплена внизу окна тира и статуса (29.11): белая плашка с линией сверху,
+   под кнопкой подсказка, ниже — отступ под полоску «домой». Иконки и подписи CASTING нет */
+.cast-bar {
+  position: sticky; bottom: 0; z-index: 3; background: var(--bg-surface);
+  margin: 20px calc(-1 * var(--gutter)) calc(-1 * (var(--safe-bottom, 0px) + 16px));
+  padding: 12px var(--gutter) calc(var(--safe-bottom, 0px) + 12px);
+  border-top: 1px solid var(--border-subtle);
+}
+.cast-bar .cast-btn { margin-top: 0; width: 100%; }
+/* роль закрыта на нём (3.12): роль подписью под именем; сразу под шапкой CLOSED BY … и REOPEN <РОЛЬ>,
+   за линией — REMOVE FROM CAST (линия и отступ — как у красной строки во всех окнах) */
+.cast-closed .cast-reopen { margin-top: 10px; }
+/* меню роли (3.12): утверждённый — фото 40×44 и имя, как в шапке окна кандидата */
+.cast-who { display: flex; align-items: center; gap: 12px; padding-top: 20px; min-width: 0; }
+.cast-who + .status-by + .cast-reopen { margin-top: 10px; }
+.cand-sheet > .sheet-top + .cast-closed > .status-by:first-child { padding-top: 6px; }
+/* окно утверждённого короткое — по высоте содержимого, не во весь экран */
+.sheet.sheet--tall.sheet--fit { min-height: 0; }
+
+/* ---------- каст (29.11): заголовок роли прилипает под сжатой шапкой, пока его список не кончится.
+   Следующий заголовок доезжает и встаёт поверх — MAIN MALE держится, пока не подъедет MAIN FEMALE.
+   Фон канваса, чтобы карточки уходили под него. Поднятая при перетаскивании карточка (z 20) — выше */
+.scroll--cast .dept-row { position: sticky; top: var(--stick-top, 0px); z-index: 5; background: var(--bg-canvas); }
+/* закрытая роль: справа «3 MORE ▾», по нажатию раскрывает остальных, стрелка переворачивается. Стрелка пока как у фильтра */
+.role-more::after { transition: transform .15s ease; }
+.role-more.is-open::after { transform: rotate(180deg); }
+/* утверждённый в закрытой роли: на месте номера серая галочка в квадрате */
+.cand__pos--cast { color: var(--icon-muted); }
+.cand__pos--cast .ic { width: 20px; height: 20px; color: var(--icon-muted); }
+
+/* утверждённый в закрытой роли (29.11): строка «T1 · CAST» целиком серая — без синего тира и синего CAST */
+.cand__status.is-cast,
+.cand__status.is-cast span,
+.cand__status.is-cast .tier,
+.cand__status.is-cast .tier + span:not(:empty)::before { color: var(--text-secondary); }
+
+/* тосты (29.11): ярко-зелёный фон #00C901, текст чёрный */
+.toast { background: var(--bg-toast); color: var(--text-default); }
+
+/* поля во всех окнах как у новой роли (29.11): серый фон, моно 16, чёрный текст, кнопка справа в одну линию.
+   Комментарий и цель — то же поле, но многострочное: начинается в одну строку (48px) и растёт по тексту.
+   Регистр в них обычный, не заглавный */
+.role-new--text { align-items: flex-start; }
+.role-new__input.sheet-text {
+  height: 48px; min-height: 48px; margin-top: 0; padding: 13px 12px; line-height: 22px;
+  resize: none; overflow: hidden; text-transform: none; color: var(--text-default);
+}
+.role-new__input.sheet-text:focus-visible { box-shadow: none; }
+/* новая папка: теги под полем */
+.folder-tags { padding-top: 4px; }
+/* старое правило #goal-text (синий текст, прозрачный фон) перебито — цель в таком же поле, как роль и комментарий */
+#goal-text.role-new__input {
+  width: auto; background: var(--bg-canvas); color: var(--text-default);
+  margin-top: 0; padding: 13px 12px; line-height: 22px; letter-spacing: 0; font-size: 16px;
+}
+#goal-text.role-new__input::placeholder { color: var(--text-disabled); font-size: 13px; letter-spacing: 1.3px; }
+
+/* тост ошибки (29.11): красно-оранжевый, текст чёрный, как у зелёного */
+.toast.toast--error { background: var(--bg-toast-error); color: var(--text-default); }
+
+/* пустые списки (3.12): NO CASTS YET / NO COLLECTIONS YET с подписью — по центру экрана, а не сверху */
+.folders-scroll:has(> .empty-note:only-child) { display: flex; flex-direction: column; justify-content: center; }
+
+/* пустые касты и подборки (3.12) — как шапка поиска: иконка вкладки 48 сверху слева (y=70),
+   под ней крупная пиксельная надпись 48 (y=126), выключка влево, под ней подпись */
+.empty-hero { padding: 0; text-align: left; }
+.empty-hero__icon { width: 48px; height: 48px; color: var(--icon-accent); }
+.empty-hero__icon .ic { width: 48px; height: 48px; }
+.empty-hero__title {
+  margin-top: 8px; font-family: var(--font-pixel); font-weight: 400; font-size: 48px; line-height: 48px;
+  letter-spacing: 0; color: var(--text-primary);
+}
+.empty-hero__text { margin-top: 12px; font-family: var(--font-mono); font-size: 13px; line-height: 19px; color: var(--text-secondary); }
+
+/* кнопка справа у строки ([+], «⋯», закладка) нажимается по всей правой части карточки (3.12):
+   кнопка растянута на всю высоту строки и до правого края, значок остаётся на месте */
+.scroll--cast .card-group .row > .row__actions { align-self: stretch; margin: -12px -16px -12px 0; gap: 0; }
+.scroll--cast .card-group .row > .row__actions > button {
+  align-self: stretch; display: flex; align-items: center; justify-content: flex-end;
+  min-width: 72px; padding: 0 16px 0 24px;
+}
+.scroll--cast .card-group .row > .row__actions > .added { align-self: center; padding-right: 16px; }
+.scroll--cast .srow .add-bracket {
+  align-self: stretch; margin: -12px -16px -12px 0; min-width: 72px; padding: 0 16px 0 24px; justify-content: flex-end;
+}

@@ -8,9 +8,10 @@ const S = window.FIIILM_STORE;
 const $  = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const ic = (n, cls = 'ic') => `<svg class="${cls}"><use href="#i-${n}"/></svg>`;
+/* иконки в скобках ([ + ], [ ■ ], [ ]) — шире обычных: 32×24 */
+const ic = (n, cls = 'ic') => `<svg class="${cls}${/bracket$/.test(n) ? ' ic--wide' : ''}"><use href="#i-${n}"/></svg>`;
 
-const ui = { q: {}, filter: {}, inviteAccess: 'edit', inviteDraft: '', shareOpen: false, overlay: null, overlayArg: null, sheetPicked: [], sheetCols: [], pendingSave: null };
+const ui = { q: {}, filter: {}, inviteAccess: 'edit', inviteDraft: '', shareOpen: false, overlay: null, overlayArg: null, sheetPicked: [], sheetCols: [], pendingSave: null, expanded: {} };
 /* клик, прилетевший сразу после перетаскивания, карточку открывать не должен */
 let suppressClick = false;
 
@@ -52,8 +53,9 @@ function pillBtn(icon, act, arg) {
 }
 
 const TABS = [
+  /* каст первым, поиск вторым — как в макете (bottom bar 88:4110) */
+  { key: 'folders', hash: 'folders', icon: 'cast' },
   { key: 'search',  hash: 'search',  icon: 'search' },
-  { key: 'folders', hash: 'folders', icon: 'folder' },
   { key: 'saved',   hash: 'saved',   icon: 'saves' },
   { key: 'profile', hash: 'profile', icon: '' },
 ];
@@ -96,8 +98,9 @@ const SCREENS = {
   /* ---------- список проектов ---------- */
   folders() {
     const list = S.state.folders;
-    return pills('back', pillBtn('more', 'overlay', 'profile-menu')) + `
-      <div class="scroll pad" style="padding-top:48px">
+    /* список кастов — корневая вкладка: назад некуда, а у «⋯» не было меню (profile-menu не существует) — обе кнопки убраны */
+    return `
+      <div class="scroll pad folders-scroll">
         ${list.length ? list.map(f => {
           const preview = S.myPicks(f).map(c => D.byId.person[c.personId]);
           return `<div class="prj" data-act="go" data-arg="f/${f.id}">
@@ -113,34 +116,20 @@ const SCREENS = {
             </div>
             <button class="prj__more" data-act="overlay" data-arg="folder-menu:${f.id}" data-stop="1">${ic('more')}</button>
           </div>`;
-        }).join('') : `<div class="empty-note">
-            <p class="display">NO PROJECTS<br>YET</p>
-            <p class="caption">Создай проект и собери в нём команду.</p>
+        }).join('') : `<div class="empty-hero">
+            <div class="empty-hero__icon">${ic('cast')}</div>
+            <p class="empty-hero__title">NO CASTS YET</p>
+            <p class="empty-hero__text">Create a cast and gather your team in it.</p>
           </div>`}
       </div>
-      ${bottomBar('folders', addBtn('ADD FOLDER', 'go', 'folder-new', true))}`;
+      ${bottomBar('folders', addBtn('ADD FOLDER', 'newFolder', '', true))}`;
   },
 
   /* ---------- создание проекта ---------- */
+  /* новая папка теперь окно снизу (29.11). Старый адрес #folder-new открывает список кастов и это окно */
   'folder-new'() {
-    const tags = ui.newTags || (ui.newTags = []);
-    return pills('folders') + `
-      <div class="scroll pad" style="padding-top:60px">
-        <p class="label">NAME YOUR FOLDER</p>
-        <div class="search-field" style="margin-top:14px">
-          <input class="search-field__input search-field__input--sm" type="text"
-                 id="folder-name" value="${esc(ui.newName || '')}" placeholder="FOLDER NAME">
-        </div>
-        <p class="label" style="margin-top:30px">ADD TAGS</p>
-        <div class="search-field" style="margin-top:14px">
-          <input class="search-field__input search-field__input--tag" type="text" id="folder-tag" placeholder="ADD TAGS">
-          <button data-act="addTag">${ic('plus')}</button>
-        </div>
-        <div class="chips chips--wrap" style="margin-top:12px">
-          ${tags.map((t, i) => `<span class="chip chip--outline" data-act="dropTag" data-arg="${i}">${esc(t)} &times;</span>`).join('')}
-        </div>
-      </div>
-      ${bottomBar('folders', addBtn('CREATE FOLDER', 'createFolder'))}`;
+    setTimeout(() => ACTIONS.newFolder(), 0);
+    return SCREENS.folders();
   },
 
   /* ---------- проект ---------- */
@@ -166,7 +155,7 @@ const SCREENS = {
           <button class="${team ? 'is-active' : ''}" data-act="go" data-arg="f/${f.id}/team">TEAM PICKS</button>
         </div>` : ''}
       </div>
-      <div class="scroll scroll--cards${f.closed ? ' is-closed' : ''}">
+      <div class="scroll scroll--cards scroll--cast${f.closed ? ' is-closed' : ''}">
         ${team ? teamList(f) : myList(f)}
       </div>
       ${bottomBar('folders', f.closed ? '' : addBtn('ADD SPECIALIST', 'go', `f/${f.id}/add`, true))}`;
@@ -193,17 +182,17 @@ const SCREENS = {
         </label>
         <div class="sh__rule"></div>
         ${has ? `<div class="sh__filter"><button class="filter-chip" data-act="toast"
-          data-arg="Экрана фильтров в макете нет">filter</button></div>` : ''}
+          data-arg="Filters are not in the mockup yet">filter</button></div>` : ''}
       </div>
-      <div class="scroll scroll--cards">
+      <div class="scroll scroll--cards scroll--cast">
         ${has ? `
           <div class="shead">
-            <span class="shead__title">Specialists [${ppl.length}]</span>
+            <span class="shead__title">Specialists (${ppl.length})</span>
             ${ppl.length > LIMIT ? `<button class="shead__more" data-act="searchAll">${ui.searchAll ? 'show less' : 'show all'}</button>` : ''}
           </div>
           ${ppl.length ? `<div class="card-group">${shown.map(searchRow).join('')}</div>`
             : '<div class="no-results">No specialists found</div>'}
-          <div class="shead" style="margin-top:6px"><span class="shead__title">Movies [${mov.length}]</span></div>
+          <div class="shead" style="margin-top:6px"><span class="shead__title">Movies (${mov.length})</span></div>
           ${mov.length ? `<div class="card-group">${movShown.map(searchMovieRow).join('')}</div>`
             : '<div class="no-results">No movies found</div>'}` : ''}
       </div>
@@ -213,8 +202,9 @@ const SCREENS = {
   /* ---------- сохранёнки: список подборок ---------- */
   saved() {
     const list = S.state.collections;
-    return pills('back') + `
-      <div class="scroll pad" style="padding-top:48px">
+    /* корневая вкладка — назад некуда, кнопки нет (как в списке кастов) */
+    return `
+      <div class="scroll pad folders-scroll">
         ${list.length ? list.map(c => {
           const srcs = [
             ...c.people.map(id => D.byId.person[id]).filter(Boolean).map(p => p.photo ? `assets/${p.photo}` : ''),
@@ -230,9 +220,10 @@ const SCREENS = {
             </div>
             <button class="prj__more" data-act="overlay" data-arg="collection-menu:${c.id}" data-stop="1">${ic('more')}</button>
           </div>`;
-        }).join('') : `<div class="empty-note">
-            <p class="display">NO COLLECTIONS<br>YET</p>
-            <p class="caption">Откладывай людей и фильмы закладкой — они лягут в подборку.</p>
+        }).join('') : `<div class="empty-hero">
+            <div class="empty-hero__icon">${ic('saves')}</div>
+            <p class="empty-hero__title">NO COLLECTIONS YET</p>
+            <p class="empty-hero__text">Save people and movies — they go into a collection.</p>
           </div>`}
       </div>
       ${bottomBar('saved', addBtn('ADD COLLECTION', 'go', 'collection-new', true))}`;
@@ -249,7 +240,7 @@ const SCREENS = {
                  id="col-name" value="${esc(ui.newColName || '')}" placeholder="COLLECTION NAME">
         </div>
         ${pending ? `<p class="caption" style="margin-top:14px">
-          После создания сюда сразу попадёт ${pending.kind === 'people'
+          Once created, it will include ${pending.kind === 'people'
             ? esc(D.byId.person[pending.id].name) : esc(D.byId.movie[pending.id].title.toUpperCase())}.</p>` : ''}
       </div>
       ${bottomBar('saved', addBtn('CREATE COLLECTION', 'createCollection'))}`;
@@ -262,7 +253,8 @@ const SCREENS = {
     const isMovies = tab === 'movies';
     const ppl = c.people.map(x => D.byId.person[x]).filter(Boolean);
     const mov = c.movies.map(x => D.byId.movie[x]).filter(Boolean);
-    const unsave = (kind, x) => `<button data-act="uncollect" data-arg="${c.id}:${kind}:${x}" data-stop="1">${ic('saves')}</button>`;
+    /* «⋯» у строки: в меню — добавить в каст (только люди) и убрать из подборки */
+    const unsave = (kind, x) => `<button class="row__more" data-act="rowMenu" data-arg="${c.id}:${kind}:${x}" data-stop="1" aria-label="More">${ic('more')}</button>`;
     return pills('saved', pillBtn('more', 'overlay', `collection-menu:${c.id}`)) + `
       <div class="pstick">
         <div class="phead">
@@ -275,31 +267,32 @@ const SCREENS = {
           <button class="${isMovies ? 'is-active' : ''}" data-act="go" data-arg="col/${c.id}/movies">MOVIES (${mov.length})</button>
         </div>
       </div>
-      <div class="scroll scroll--cards">
+      <div class="scroll scroll--cards scroll--cast">
         ${(isMovies ? mov : ppl).length
           ? `<div class="card-group">${isMovies
               ? mov.map(m => movieRow(m, unsave('movies', m.id))).join('')
-              : ppl.map(p => personRow(p, null, unsave('people', p.id))).join('')}</div>`
-          : `<div class="empty-note"><p class="caption">${isMovies ? 'Фильмов' : 'Людей'} в этой подборке пока нет.</p></div>`}
+              : ppl.map(p => personRow(p, false, unsave('people', p.id))).join('')}</div>`
+          : `<div class="empty-note"><p class="caption">No ${isMovies ? 'movies' : 'people'} in this collection yet.</p></div>`}
       </div>
       ${bottomBar('saved')}`;
   },
 
   /* ---------- профиль ---------- */
   profile() {
-    return pills('back') + `
-      <div class="scroll" style="padding-top:54px">
+    /* корневая вкладка — назад некуда, кнопки нет */
+    return `
+      <div class="scroll" style="padding-top:16px">
         <div class="prof">
           <img class="prof__ava" src="assets/u-me.jpg" alt="">
           <h2 class="title">${esc(S.state.user.name)}</h2>
           <p class="prof__mail">${esc(S.state.user.email)}</p>
-          <button class="btn btn--sf prof__edit" data-act="toast" data-arg="Экрана правки профиля в макете нет">Edit Profile</button>
+          <button class="btn btn--sf prof__edit" data-act="toast" data-arg="Profile editing is not in the mockup yet">Edit Profile</button>
         </div>
         <div class="pad">
-          <div class="sec-head">ПРОТОТИП</div>
-          <button class="link-row" data-act="resetDemo">${ic('import')}СБРОСИТЬ ДЕМО-ДАННЫЕ</button>
+          <div class="sec-head">PROTOTYPE</div>
+          <button class="link-row" data-act="resetDemo">${ic('import')}RESET DEMO DATA</button>
           <p class="caption" style="margin-top:10px">
-            Вернёт два проекта и сохранёнки в исходный вид.</p>
+            Restores the demo casts and saved items to their original state.</p>
         </div>
       </div>
       ${bottomBar('profile')}`;
@@ -310,16 +303,14 @@ const SCREENS = {
     const p = D.byId.person[id];
     if (!p) return SCREENS.folders();
     const credits = D.creditsOf(id);
-    const saved = S.isSaved('people', id);
     return pills('back',
-        `<button class="pill-btn" data-act="toggleSaved" data-arg="people:${id}">${ic(saved ? 'saves' : 'save')}</button>`
+        `<button class="pill-btn" data-act="toggleSaved" data-arg="people:${id}">${ic('save')}</button>`
         + pillBtn('more', 'overlay', `person-menu:${id}`)) + `
       <div class="scroll person-scroll">
         <div class="person-top">${photo(p, 'person-hero')}<div class="person-scrim"></div></div>
         <div class="pad">
         <h2 class="title" style="margin-top:14px">${esc(p.name)}</h2>
         <p class="caption" style="margin-top:6px">[${p.dept}]</p>
-        ${p.dept === 'ACTING' ? boxLine(D.boxOfficeOf(id)) : ''}
         ${p.bio ? `<p class="bio">${esc(p.bio)}</p>` : ''}
         <div class="sec-head" style="margin-top:18px">DISCOGRAPHY (${credits.length})</div>
         <div class="disco">
@@ -340,14 +331,13 @@ const SCREENS = {
     if (!m) return SCREENS.folders();
     const isCast = tab === 'cast';
     const list = isCast ? m.cast : m.crew;
-    const saved = S.isSaved('movies', id);
     const grouped = {};
     list.forEach(([pid, role]) => {
       const d = D.byId.person[pid].dept;
       (grouped[d] = grouped[d] || []).push([pid, role]);
     });
     return pills('back',
-        `<button class="pill-btn" data-act="toggleSaved" data-arg="movies:${id}">${ic(saved ? 'saves' : 'save')}</button>`) + `
+        `<button class="pill-btn" data-act="toggleSaved" data-arg="movies:${id}">${ic('save')}</button>`) + `
       <div class="mhead mhead--top">
         <h2 class="mhead__title">${esc(m.title)}</h2>
         <p class="mhead__sub">${m.year} &middot; ${m.genres.join(' &middot; ')}</p>
@@ -370,14 +360,14 @@ const SCREENS = {
     return pills(`person/${pid}`) + `
       <div class="scroll" style="padding-top:54px">
         <div class="mhead"><h2 class="mhead__title">${esc(titleCase(p.name))}</h2>
-          <p class="mhead__sub">ЗАМЕТКИ</p></div>
+          <p class="mhead__sub">NOTES</p></div>
         ${list.length ? `<div class="card-group" style="margin:0 var(--gutter)">` + list.map(n => `
           <div class="note-item" data-act="go" data-arg="note/${pid}/${n.id}">
             <div class="bar"></div>
             <div class="body"><div class="text">${esc(n.text)}</div><div class="time">${n.time}</div></div>
             <button data-act="deleteNote" data-arg="${pid}:${n.id}" data-stop="1">${ic('trash', 'ic ic--sm ic--muted')}</button>
           </div>`).join('') + '</div>'
-        : '<p class="caption" style="padding:20px var(--gutter)">Заметок пока нет.</p>'}
+        : '<p class="caption" style="padding:20px var(--gutter)">No notes yet.</p>'}
       </div>
       ${bottomBar(null, addBtn('ADD NOTE', 'go', `note/${pid}/new`))}`;
   },
@@ -425,14 +415,14 @@ function setRoll(box, n) {
 }
 
 /* группы по ролям: каст по порядку ролей, «без роли», в конце режиссёры и операторы */
-function roleGroups(items) {
+function roleGroups(items, f) {
   const map = new Map();
   items.forEach(c => {
     const r = c.role || '';
     if (!map.has(r)) map.set(r, []);
     map.get(r).push(c);
   });
-  return [...map.entries()].sort((a, b) => S.roleOrder(a[0]) - S.roleOrder(b[0]));
+  return [...map.entries()].sort((a, b) => S.roleOrder(a[0], f) - S.roleOrder(b[0], f));
 }
 
 const STATUS_LABEL = Object.fromEntries(S.STATUSES.map(s => [s.id, s.label]));
@@ -442,48 +432,83 @@ const filterKey = (f, role) => f.id + '|' + role;
 function roleHead(f, role, items) {
   const on = ui.filter[filterKey(f, role)] || '';
   return `<div class="dept-row${S.isCrewRole(role) ? ' dept-row--crew' : ''}" data-group="${esc(role)}">
-    <span class="dept-row__hash">#</span>
     ${role ? `<button class="dept-row__name" data-act="overlay" data-arg="roleMenu:${f.id}:${encodeURIComponent(role)}">${esc(role)}</button>`
            : '<span class="dept-row__name">NO ROLE</span>'}
     <button class="role-filter${on ? ' is-on' : ''}" data-act="overlay"
             data-arg="statusFilter:${f.id}:${encodeURIComponent(role)}">
-      ${on ? STATUS_LABEL[on] : 'ALL'}
-      <span class="role-filter__count">${on ? items.filter(c => c.status === on).length + '/' : ''}${items.length}</span>
+      ${on ? STATUS_LABEL[on] : 'ALL'} (${on ? items.filter(c => c.status === on).length + '/' : ''}${items.length})
     </button>
   </div>`;
 }
 
 /* позиция — настоящее место в роли, даже когда часть строк скрыта фильтром */
 function groupHTML(f, role, items, team) {
+  const cl = S.roleClosure(f, role);
+  if (cl && items.some(c => c.personId === cl.personId)) return closedGroupHTML(f, role, items, team, cl);
   const on = ui.filter[filterKey(f, role)] || '';
   const rows = items.map((c, i) => [c, i + 1]).filter(([c]) => !on || c.status === on);
   return roleHead(f, role, items) + (rows.length
     ? `<div class="card-group${on ? ' is-filtered' : ''}">${rows.map(([c, pos]) => candRow(f, c, pos, team, !!on)).join('')}</div>`
-    : `<div class="group-empty caption">Нет кандидатов со статусом ${STATUS_LABEL[on]}</div>`);
+    : `<div class="group-empty caption">No candidates with status ${STATUS_LABEL[on]}</div>`);
+}
+
+/* закрытая роль: сверху утверждённый с галочкой, остальные свёрнуты в строку «ещё N».
+   Их можно раскрыть, но перетаскивать нельзя — порядок в закрытой роли уже не важен */
+function closedGroupHTML(f, role, items, team, cl) {
+  const roleEnc = encodeURIComponent(role);
+  const open = !!ui.expanded[filterKey(f, role)];
+  const cast = items.find(c => c.personId === cl.personId);
+  const rest = items.map((c, i) => [c, i + 1]).filter(([c]) => c !== cast);
+  const head = `<div class="dept-row is-closed${S.isCrewRole(role) ? ' dept-row--crew' : ''}" data-group="${esc(role)}">
+    <button class="dept-row__name" data-act="overlay" data-arg="roleMenu:${f.id}:${roleEnc}">${esc(role)}</button>
+    ${rest.length ? `<button class="role-filter role-more${open ? ' is-open' : ''}" data-act="toggleClosed" data-arg="${f.id}:${roleEnc}">${rest.length} MORE</button>` : ''}
+  </div>`;
+  const rows = [candRow(f, cast, 0, team, true, true),
+    ...(open ? rest.map(([c, pos]) => candRow(f, c, pos, team, true, false, true)) : [])].join('');
+  return head + `<div class="card-group is-closed">${rows}</div>`;
 }
 
 function myList(f) {
-  const groups = roleGroups(S.myPicks(f).filter(c => !c.parked));
-  if (!groups.length) return '<div class="empty-note"><p class="caption">Пока никого. Добавь специалиста.</p></div>';
+  const groups = roleGroups(S.myPicks(f).filter(c => !c.parked), f);
+  if (!groups.length) return '<div class="empty-note"><p class="caption">Nobody yet. Add a specialist.</p></div>';
   return groups.map(([role, items]) => groupHTML(f, role, items, false)).join('');
 }
 
 function teamList(f) {
-  const groups = roleGroups(S.teamPicks(f));
-  if (!groups.length) return '<div class="empty-note"><p class="caption">Команда ещё никого не добавила.</p></div>';
+  const groups = roleGroups(S.teamPicks(f), f);
+  if (!groups.length) return '<div class="empty-note"><p class="caption">The team has not added anyone yet.</p></div>';
   return groups.map(([role, items]) => groupHTML(f, role, items, true)).join('');
 }
 
 /* статус без цвета: «доступен» — норма, его не подписываем, тап по пустому месту
    всё равно открывает шит; подписаны только отклонения */
-function statusChip(f, c) {
-  const st = c.status || '';
-  return `<button class="cand__status${st ? ' is-' + st : ''}" data-act="overlay"
-      data-arg="status:${f.id}:${c.personId}" data-stop="1">
-      <span>${st === 'available' ? '' : st ? STATUS_LABEL[st] : 'SET STATUS'}</span></button>`;
+/* тир в строке: по умолчанию текстом T1/T2/T3 (как говорит команда: «T1 + T2»),
+   с ?tier=bars — шкалой из трёх палочек для сравнения. Не поставлен — ничего */
+const TIER_BARS = /[?&]tier=bars\b/.test(location.search);
+function tierMark(t) {
+  if (!t) return '';
+  if (!TIER_BARS) return `<span class="tier">T${t}</span>`;
+  /* T1 — лучший, поэтому у него все три палочки */
+  return `<span class="tier tier--bars" aria-label="Tier ${t}">${[1, 2, 3].map(i =>
+    `<i class="${i <= 4 - t ? 'is-on' : ''}"></i>`).join('')}</span>`;
 }
 
-function candRow(f, c, pos, team, filtered) {
+/* нижняя строка карточки: тир и статус вместе, тап открывает шит кандидата */
+function statusChip(f, c, isCast) {
+  if (isCast) return `<button class="cand__status is-cast" data-act="overlay"
+      data-arg="status:${f.id}:${c.personId}" data-stop="1">${tierMark(c.tier)}<span>CAST</span></button>`;
+  const st = c.status || '';
+  /* AVAILABLE не пишем (решение без «светофора»), поэтому без тира строка была бы пустой
+     и нажать было бы не на что — тогда подсказываем, что можно поставить */
+  let label = st === 'available' ? '' : st ? STATUS_LABEL[st] : '';
+  let hint = false;
+  if (!c.tier && !label) { label = st ? 'SET TIER' : 'SET TIER & STATUS'; hint = true; }
+  return `<button class="cand__status${st && !hint ? ' is-' + st : ''}${hint ? ' is-hint' : ''}" data-act="overlay"
+      data-arg="status:${f.id}:${c.personId}" data-stop="1">
+      ${tierMark(c.tier)}<span>${label}</span></button>`;
+}
+
+function candRow(f, c, pos, team, filtered, isCast = false, isOut = false) {
   const p = D.byId.person[c.personId];
   const votes = team ? S.teamScore(f, c.personId).votes : [];
   const comments = S.commentsOf(c);
@@ -492,17 +517,18 @@ function candRow(f, c, pos, team, filtered) {
      поэтому ручки перетаскивания там нет; в отфильтрованной роли — тоже,
      иначе непонятно, между кем встаёт строка */
   const canDrag = !team && !f.closed && !filtered;
-  return `<div class="cand${team ? ' cand--team' : ''}${c.parked ? ' is-parked' : ''}"
-               data-cand="${c.personId}" data-act="go" data-arg="person/${p.id}">
+  return `<div class="cand${team ? ' cand--team' : ''}${c.parked ? ' is-parked' : ''}${isCast ? ' is-cast' : ''}${isOut ? ' is-out' : ''}"${team ? ` style="--voters:${votes.length}"` : ''}
+               data-cand="${c.personId}" data-act="overlay" data-arg="status:${f.id}:${c.personId}">
     <div class="cand__rank">
-      <span class="cand__pos">#${rollHTML(pos)}</span>
-      ${canDrag ? `<button class="cand__drag" data-act="noop" data-stop="1" aria-label="Переставить">${ic('drag', 'ic ic--sm ic--muted')}</button>` : ''}
+      ${isCast ? `<span class="cand__pos cand__pos--cast" aria-label="Cast">${ic('check-box')}</span>`
+               : `<span class="cand__pos">#${rollHTML(pos)}</span>`}
+      ${canDrag ? `<button class="cand__drag" data-act="noop" data-stop="1" aria-label="Reorder">${ic('drag', 'ic ic--sm ic--muted')}</button>` : ''}
     </div>
     ${photo(p, 'cand__photo')}
     <div class="cand__body">
       <div class="cand__name">${esc(p.name)}</div>
       ${!team && mine ? `<p class="cand__comment">${esc(mine)}</p>` : ''}
-      ${statusChip(f, c)}
+      ${statusChip(f, c, isCast)}
     </div>
     <div class="cand__actions">
       <button class="cand__note" data-stop="1"
@@ -529,34 +555,31 @@ function folderAdd(f) {
   const list = q.trim() ? found : savedPeople;
   const chip = (id, label, n) => `<button class="col-chip${(ui.addCol || '') === id ? ' is-on' : ''}"
       data-act="setAddCol" data-arg="${id}">${esc(label)} (${n})</button>`;
+  /* поле как в обычном поиске: крупный пиксельный шрифт, блочный курсор, синяя линия.
+     Кнопка назад стоит там, где в поиске бинокль */
   return pills(`f/${f.id}`) + `
-    <div class="pad" style="padding-top:60px">${searchField('f-add', 'FIND SPECIALIST')}</div>
+    <div class="sh sh--add">
+      <label class="sf${q ? '' : ' is-empty'}">
+        <input class="sf__input" type="text" data-q="f-add" value="${esc(q)}"
+               placeholder="Find specialist" autocomplete="off" spellcheck="false">
+        <span class="sf__caret"></span>
+        ${q ? `<button class="sf__clear" data-act="clearQ" data-arg="f-add" aria-label="Clear">${ic('clear')}</button>` : ''}
+      </label>
+      <div class="sh__rule"></div>
+    </div>
     ${!q.trim() ? `<div class="col-chips">
         ${chip('', 'ALL SAVED', S.savedPeople().length)}
         ${cols.map(c => chip(c.id, c.name.toUpperCase(), c.people.length)).join('')}
       </div>` : ''}
-    <div class="scroll pad">
+    <div class="scroll scroll--cards scroll--cast">
       ${list.length ? `<div class="card-group">${list.map(p => {
         const added = S.hasCandidate(f.id, p.id);
-        return personRow(p, null, added
+        return personRow(p, false, added
           ? '<span class="added">ADDED</span>'
-          : `<button data-act="overlay" data-arg="addAs:${f.id}:${p.id}" data-stop="1">${ic('plus')}</button>`);
+          : `<button data-act="overlay" data-arg="addAs:${f.id}:${p.id}" data-stop="1">${ic('plus-bracket')}</button>`);
       }).join('')}</div>` : `<div class="no-results">${q.trim() ? 'No specialists found' : 'No saved people yet'}</div>`}
-    </div>`;
-}
-
-/* окупаемость в карточке актёра: одна строка + пояснение, что посчитано.
-   Формулировка нейтральная — страницу может увидеть сам актёр или агент. */
-function boxLine(b) {
-  /* «минимум N»: по части фильмов кассы нет, поэтому знаменатель не пишем */
-  const value = b.recouped
-    ? `AT LEAST ${b.recouped} ${b.recouped > 1 ? 'FILMS' : 'FILM'} RECOUPED${b.hits ? ` · ${b.hits} HIT${b.hits > 1 ? 'S' : ''}` : ''}`
-    : 'NO CONFIRMED DATA';
-  const skipped = b.total - b.known;
-  return `<div class="boxline">
-      <div class="boxline__row"><span class="boxline__label">BOX OFFICE</span><span class="boxline__value${b.recouped ? '' : ' is-empty'}">${value}</span></div>
-      <p class="boxline__note">Lead &amp; supporting roles, last ${b.years} years${skipped ? ` · ${skipped} without box office data` : ''}</p>
-    </div>`;
+    </div>
+    ${bottomBar(null)}`;
 }
 
 /* ---------- строки ---------- */
@@ -569,7 +592,7 @@ function searchRow(p) {
       <div class="srow__name">${esc(p.name)}</div>
       <div class="srow__tag">[${p.dept}]</div>
     </div>
-    <button class="add-pill" data-act="pick" data-arg="${p.id}" data-stop="1" aria-label="Add to folder">${ic('plus-pixel')}</button>
+    <button class="add-bracket" data-act="pick" data-arg="${p.id}" data-stop="1" aria-label="Add to folder">${ic('plus-bracket')}</button>
   </div>`;
 }
 
@@ -581,22 +604,23 @@ function searchMovieRow(m) {
       <div class="srow__name">${esc(m.title.toUpperCase())}</div>
       <div class="srow__tag">[${m.genres[0]}] · ${m.year}</div>
     </div>
-    <button class="add-pill${S.isSaved('movies', m.id) ? ' is-on' : ''}" data-act="toggleSaved"
-            data-arg="movies:${m.id}" data-stop="1" aria-label="Save">${ic('plus-pixel')}</button>
+    <button class="add-bracket" data-act="toggleSaved"
+            data-arg="movies:${m.id}" data-stop="1" aria-label="Save">${ic('plus-bracket')}</button>
   </div>`;
 }
 
+/* sub: подпись под именем; по умолчанию — самый известный фильм и год, false — без подписи */
 function personRow(p, sub, actions) {
   const saved = S.isSaved('people', p.id);
   return `<div class="row" data-act="go" data-arg="person/${p.id}">
     ${photo(p, 'row__photo')}
     <div class="row__body">
       <div class="row__name">${esc(p.name)}</div>
-      <div class="row__sub">${esc(sub || `${p.known.toUpperCase()}, ${p.year}`)}</div>
+      ${sub === false ? '' : `<div class="row__sub">${esc(sub || `${p.known.toUpperCase()}, ${p.year}`)}</div>`}
       <div class="row__tag">[${p.dept}]</div>
     </div>
     <div class="row__actions">${actions !== undefined ? actions
-      : `<button data-act="toggleSaved" data-arg="people:${p.id}" data-stop="1">${saved ? ic('saves') : ic('save', 'ic ic--muted')}</button>`}</div>
+      : `<button data-act="toggleSaved" data-arg="people:${p.id}" data-stop="1">${ic('save', saved ? 'ic' : 'ic ic--muted')}</button>`}</div>
   </div>`;
 }
 
@@ -610,7 +634,7 @@ function movieRow(m, actions) {
       <div class="row__tag">[${m.genres[0]}]</div>
     </div>
     <div class="row__actions">${actions !== undefined ? actions
-      : `<button data-act="toggleSaved" data-arg="movies:${m.id}" data-stop="1">${saved ? ic('saves') : ic('save', 'ic ic--muted')}</button>`}</div>
+      : `<button data-act="toggleSaved" data-arg="movies:${m.id}" data-stop="1">${ic('save', saved ? 'ic' : 'ic ic--muted')}</button>`}</div>
   </div>`;
 }
 
@@ -622,104 +646,318 @@ function bust(html) {
   return html.replace(/(src="assets\/[^"?]+)"/g, `$1?v=${v}"`);
 }
 
-function renderOverlay() {
-  const box = $('#overlays');
-  if (!ui.overlay) { box.innerHTML = ''; return; }
-  const [kind, ...args] = ui.overlayArg;
-  box.innerHTML = bust(`<div class="overlay is-open">
-    <div class="overlay__scrim" data-act="closeOverlay"></div>
-    ${OVERLAYS[kind] ? OVERLAYS[kind](...args) : ''}
-  </div>`);
+/* «SET BY ALEX · 28 Nov, 19:02» — кто и когда поменял тир или статус */
+function byLineHTML(f, id, at, what) {
+  const m = f.members.find(m => m.id === id);
+  const when = at ? new Date(at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+  return m ? `<div class="status-by">${avatar(m, 'ava')}<span>${what} BY ${esc(m.name)}${when ? ' · ' + when : ''}</span></div>` : '';
 }
 
+/* под тирами: кто поставил тир или кто его снял. Снятие тоже видно команде */
+function tierByLine(f, c) {
+  if (c.tier) return byLineHTML(f, c.tierBy, c.tierAt, 'SET');
+  return c.tierBy ? byLineHTML(f, c.tierBy, c.tierAt, 'REMOVED') : '';
+}
+
+const closeBtn = () => `<button class="sheet__close" data-act="closeOverlay" aria-label="Close">${ic('close')}</button>`;
+
+let overlayLeave;
+function renderOverlay() {
+  const box = $('#overlays');
+  if (!ui.overlay) {
+    /* закрытие: окно уезжает вниз, затемнение гаснет, меню исчезает (is-leave),
+       и только потом окно убирается из DOM. Пока уезжает — нажатия проходят сквозь него */
+    delete box.dataset.open;
+    const ov = box.querySelector('.overlay');
+    if (!ov) return;
+    if (ov.classList.contains('is-leave')) return;          // уже закрывается
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { box.innerHTML = ''; return; }
+    ov.classList.remove('is-enter', 'is-swap');
+    ov.classList.add('is-leave');
+    overlayLeave = setTimeout(() => { if (!ui.overlay) box.innerHTML = ''; }, 220);
+    return;
+  }
+  clearTimeout(overlayLeave);
+  const [kind, ...args] = ui.overlayArg;
+  /* анимация только при открытии: is-enter — ничего не было открыто (затемнение проявляется,
+     шит выезжает снизу, меню выпадает), is-swap — одно окно сменило другое (затемнение уже есть,
+     выезжает только новый шит). Перерисовка того же окна (выбор пункта) не анимируется.
+     Если окно открыли, пока прошлое ещё уезжало, — это тоже смена: затемнение не мигает */
+  const key = ui.overlayArg.join(':');
+  const leaving = box.querySelector('.overlay.is-leave');
+  /* перерисовка того же высокого окна не должна сбрасывать его прокрутку */
+  const keepScroll = !leaving && box.dataset.open === key ? box.querySelector('.sheet-scroller')?.scrollTop : null;
+  const anim = leaving ? ' is-swap' : !box.dataset.open ? ' is-enter' : box.dataset.open !== key ? ' is-swap' : '';
+  box.dataset.open = key;
+  /* у каждого шита справа сверху — крестик в прямоугольнике, как кнопки шапки каста */
+  const html = (OVERLAYS[kind] ? OVERLAYS[kind](...args) : '')
+    .replace('<div class="sheet__grabber"></div>', '<div class="sheet__grabber"></div>' + closeBtn());
+  box.innerHTML = bust(`<div class="overlay is-open${anim}">
+    <div class="overlay__scrim" data-act="closeOverlay"></div>
+    ${html}
+  </div>`);
+  fitTallSheet(box, keepScroll);
+  box.querySelectorAll('.sheet-text').forEach(growText);
+  /* меню «⋯», открытое из строки списка (каст, подборка, человек в подборке), выпадает под своей кнопкой;
+     если внизу не хватает места — над ней. Меню из шапки экрана остаются на своём месте */
+  const menu = box.querySelector('.menu');
+  if (menu && ui.menuAt) {
+    menu.style.top = ui.menuAt.top + 'px';
+    menu.style.right = ui.menuAt.right + 'px';
+    const hb = box.querySelector('.overlay').getBoundingClientRect();
+    if (menu.getBoundingClientRect().bottom > hb.bottom - 100) menu.style.top = (ui.menuAt.above - menu.offsetHeight) + 'px';
+  }
+}
+
+/* где кнопка «⋯» строки: меню встаёт под ней, правым краем по её правому краю.
+   Для кнопок шапки (.pills) и кнопок внутри окон — null, у тех меню на своём месте */
+function menuAnchor(el) {
+  if (!el || !el.isConnected || el.closest('.pills') || el.closest('#overlays')) return null;
+  const host = $('#overlays').offsetParent || document.body;
+  const hb = host.getBoundingClientRect();
+  const r = el.getBoundingClientRect();
+  return { top: Math.round(r.bottom - hb.top + 4), right: Math.round(hb.right - r.right), above: Math.round(r.top - hb.top - 4) };
+}
+
+/* высокое окно: сколько его видно сразу. Видна верхняя часть до списка ролей и начало списка —
+   чтобы было понятно, что дальше есть ещё. Остальное — потянуть вверх */
+function fitTallSheet(box, keepScroll) {
+  const sc = box.querySelector('.sheet-scroller');
+  if (!sc) return;
+  const sheet = sc.querySelector('.sheet');
+  const list = sheet.querySelector('.role-list');
+  /* закреплённая внизу кнопка перекрывает низ окна — видимую часть увеличиваем на её высоту */
+  const bar = sheet.querySelector('.cast-bar');
+  const want = list ? list.offsetTop + 130 + (bar ? bar.offsetHeight : 0) : sheet.offsetHeight;
+  const peek = Math.min(want, sc.clientHeight);
+  sc.querySelector('.sheet-spacer').style.height = (sc.clientHeight - peek) + 'px';
+  sc.style.setProperty('--peek', peek + 'px');
+  sc.scrollTop = keepScroll != null ? keepScroll : 0;
+  /* прокрутка колесом или пальцем остановилась между начальным положением и раскрытым —
+     окно доезжает до ближайшего, как шторка в iOS. Дальше раскрытого прокручивается свободно */
+  let t;
+  sc.addEventListener('scroll', () => {
+    clearTimeout(t);
+    t = setTimeout(() => {
+      if (sheetDrag) return;
+      const full = sc.querySelector('.sheet-spacer').offsetHeight;
+      const at = sc.scrollTop;
+      if (at > 1 && at < full - 1) sc.scrollTo({ top: at > full / 2 ? full : 0, behavior: 'smooth' });
+    }, 140);
+  }, { passive: true });
+}
+
+/* шапку высокого окна можно тянуть мышью или пальцем: вверх — окно раскрывается до верха,
+   вниз из начального положения — окно уезжает и закрывается (если протянуть больше 90px).
+   Отпустили между положениями — окно доезжает до ближайшего */
+let sheetDrag = null;
+document.addEventListener('pointerdown', e => {
+  const top = e.target.closest('.sheet-top');
+  if (!top || e.target.closest('.sheet__close')) return;
+  const sc = top.closest('.sheet-scroller');
+  sheetDrag = { y: e.clientY, st: sc.scrollTop, sc, sheet: top.closest('.sheet'), moved: false, pull: 0 };
+});
+document.addEventListener('pointermove', e => {
+  const d = sheetDrag;
+  if (!d) return;
+  const dy = e.clientY - d.y;
+  if (!d.moved && Math.abs(dy) < 5) return;
+  if (!d.moved) { d.moved = true; d.sheet.style.transition = 'none'; }
+  /* за шапку окно тянется только до раскрытого положения — прокрутка списка дальше идёт пальцем по списку */
+  const full = Math.max(d.sc.querySelector('.sheet-spacer').offsetHeight, d.st);
+  const to = Math.min(full, d.st - dy);
+  d.sc.scrollTop = Math.max(0, to);
+  d.pull = Math.max(0, -to);
+  d.sheet.style.transform = d.pull ? `translateY(${d.pull}px)` : '';
+});
+function endSheetDrag() {
+  const d = sheetDrag;
+  sheetDrag = null;
+  if (!d || !d.moved) return;
+  suppressClick = true;
+  setTimeout(() => (suppressClick = false), 60);
+  if (d.pull > 90) { closeOverlay(); return; }
+  d.sheet.style.transition = 'transform .2s ease-out';
+  d.sheet.style.transform = '';
+  const full = d.sc.querySelector('.sheet-spacer').offsetHeight;
+  const at = d.sc.scrollTop;
+  if (at > 0 && at < full) d.sc.scrollTo({ top: at > full / 2 ? full : 0, behavior: 'smooth' });
+}
+document.addEventListener('pointerup', endSheetDrag);
+document.addEventListener('pointercancel', endSheetDrag);
+
+/* выбор одного из списка: [■] — выбрано, [ ] — нет; скобки видны всегда */
+const pick = on => ic(on ? 'check-bracket' : 'bracket');
+
+/* шит выбора роли: поле новой роли сверху, роли этого каста (с числом людей),
+   остальные — типовые и съёмочная группа, внизу NO ROLE. Роли других проектов не подтягиваем */
+function rolePicker(f, personId, o) {
+  return `<div class="sheet" style="padding-bottom:20px">
+    <div class="sheet__grabber"></div>
+    <div class="sheet__label">${o.label}</div>
+    <div class="sheet__sub">${esc(o.sub)}</div>
+    <div style="max-height:360px;overflow:auto">${roleListHTML(f, personId, o)}</div>
+  </div>`;
+}
+
+/* поле новой роли, роли этого каста (с числом людей), остальные роли и NO ROLE.
+   Используется в отдельном шите выбора роли и внутри окна тира и статуса */
+function roleListHTML(f, personId, o) {
+  const here = [...new Set(f.candidates.map(c => c.role).filter(Boolean))]
+    .sort((a, b) => S.roleOrder(a, f) - S.roleOrder(b, f));
+  const other = [...(f.roles || []), ...S.STANDARD_ROLES, ...S.CREW_ROLES]
+    .filter((r, i, a) => !here.includes(r) && a.indexOf(r) === i);
+  const count = r => f.candidates.filter(c => c.role === r).length;
+  const on = r => o.current !== undefined && o.current === r;
+  /* все роли — выбор из списка: [■] у текущей, [ ] у остальных. Плюс только у NEW ROLE */
+  const row = r => `<button class="role-row role-row--pick role-row--radio${on(r) ? ' is-on' : ''}"
+      data-act="${o.act}" data-arg="${f.id}:${personId}:${encodeURIComponent(r)}">
+      ${pick(on(r))}<span class="px">${esc(r || 'NO ROLE')}${here.includes(r) ? ` (${count(r)})` : ''}</span></button>`;
+  /* роли этого каста первыми без подписи, потом OTHER ROLES и NO ROLE, последней — [+] NEW ROLE.
+     Поле новой роли появляется по нажатию на NEW ROLE; если у каста ролей ещё нет — открыто сразу */
+  return `${here.map(row).join('')}
+    ${other.length ? `<div class="sheet__sub">${here.length ? 'OTHER ROLES' : 'ROLES'}</div>${other.map(row).join('')}` : ''}
+    ${row('')}
+    <button class="role-row role-row--plus role-row--new" data-act="toggleNewRole">${ic('plus-bracket')}<span class="px">NEW ROLE</span></button>
+    <div class="role-new"${here.length ? ' hidden' : ''}>
+      <input id="role-new" type="text" class="role-new__input" placeholder="NEW ROLE OR CHARACTER" autocomplete="off">
+      <button class="btn btn--primary role-new__btn" data-act="${o.newAct}" data-arg="${f.id}:${personId}">ADD</button>
+    </div>`;
+}
+
+/* шит кандидата → CASTING: закрыть роль на нём или, если уже закрыта на нём, открыть снова.
+   Только кнопкой: согласие актёра приложение не видит, поэтому его отмечает человек */
+function castingBlock(f, c) {
+  const role = c.role || '';
+  if (!role) return '';
+  const cl = S.roleClosure(f, role);
+  if (!cl || cl.personId !== c.personId) return '';
+  /* 3.12: роль закрыта на нём — сразу под шапкой (роль — под именем): кто и когда закрыл,
+     затем REOPEN <РОЛЬ>; ниже, за линией, REMOVE FROM CAST */
+  return `<div class="cast-closed">${byLineHTML(f, cl.by, cl.at, 'CLOSED')}${reopenBtn(f, role)}</div>`;
+}
+/* [ > ] REOPEN <РОЛЬ> — с названием роли, в окне утверждённого и в меню роли */
+const reopenBtn = (f, role) => `<button class="role-row role-row--plus cast-reopen" data-act="reopenRole" data-arg="${f.id}:${encodeURIComponent(role)}">
+      ${ic('chevron-bracket')}<span class="px">REOPEN ${esc(role)}</span></button>`;
+
+/* CLOSE <РОЛЬ> — закреплена внизу окна (29.11): видна при любой прокрутке, без галочки и без подписи CASTING */
+function castBar(f, c) {
+  const role = c.role || '';
+  if (!role) return '';
+  const cl = S.roleClosure(f, role);
+  if (cl && cl.personId === c.personId) return '';
+  const holder = cl && D.byId.person[cl.personId];
+  return `<div class="cast-bar">
+    <button class="btn btn--primary cast-btn" data-act="closeRole" data-arg="${f.id}:${c.personId}">CLOSE ${esc(role)}</button>
+    <p class="caption cast-hint">${holder
+      ? `Closed on ${esc(titleCase(holder.name))} now — this replaces them`
+      : 'Actor said yes — other candidates collapse'}</p>
+  </div>`;
+}
+
+/* «CAST: BRANDO · CLOSED BY RUDDY · 26 Nov» и REOPEN ROLE — в шите кандидата и в меню роли */
+function closedLine(f, role) {
+  const cl = S.roleClosure(f, role);
+  if (!cl) return '';
+  const p = D.byId.person[cl.personId];
+  /* 3.12: кто утверждён — фото и имя, как в шапке окна кандидата, вместо строки «✓ CAST: …» */
+  return `<div class="cast-who">${p ? photo(p, 'cand-sheet__photo') : ''}<span class="cand-sheet__name">${esc(p ? p.name : cl.personId)}</span></div>
+    ${byLineHTML(f, cl.by, cl.at, 'CLOSED')}
+    ${reopenBtn(f, role)}`;
+}
+
+/* новая папка (29.11): поля как у новой роли — серый фон, моно 16, чёрный текст, кнопка справа в одну линию */
+function folderNewHTML() {
+  const tags = ui.newTags || (ui.newTags = []);
+  return `<div class="sheet" style="padding-bottom:20px">
+    <div class="sheet__grabber"></div>
+    <div class="sheet__label">NEW FOLDER</div>
+    <div class="sheet__sub">NAME</div>
+    <div class="role-new">
+      <input id="folder-name" type="text" class="role-new__input" value="${esc(ui.newName || '')}" placeholder="FOLDER NAME" autocomplete="off">
+    </div>
+    <div class="sheet__sub">TAGS</div>
+    <div class="role-new">
+      <input id="folder-tag" type="text" class="role-new__input" placeholder="ADD TAG" autocomplete="off">
+      <button class="btn btn--primary role-new__btn" data-act="addTag">ADD</button>
+    </div>
+    ${tags.length ? `<div class="chips chips--wrap folder-tags">
+      ${tags.map((t, i) => `<span class="chip chip--outline" data-act="dropTag" data-arg="${i}">${esc(t)} &times;</span>`).join('')}
+    </div>` : ''}
+    <div class="sheet__footer sheet__footer--bare">
+      <button class="btn btn--primary" data-act="createFolder">CREATE FOLDER</button>
+    </div>
+  </div>`;
+}
+
+/* варианты уведомлений по касту */
+const NOTIFY = [
+  { id: 'all',      label: 'ALL ACTIVITY',        toast: 'Notifications: all activity' },
+  { id: 'comments', label: 'COMMENTS & MENTIONS', toast: 'Notifications: comments & mentions' },
+  { id: 'off',      label: 'OFF',                 toast: 'Notifications off' },
+];
+
 const OVERLAYS = {
+  'folder-new'() { return folderNewHTML(); },
+
   'folder-menu'(id) {
     const shared = S.isShared(S.folder(id));
     return `<div class="menu" style="right:14px;top:calc(var(--statusbar-h) + 56px)">
       <button data-act="overlay" data-arg="share:${id}">${ic('send', 'ic ic--sm')}SHARE</button>
+      <button data-act="emailCast" data-arg="${id}">${ic('mail', 'ic ic--sm')}SEND BY EMAIL</button>
+      <button data-act="pdfCast" data-arg="${id}">${ic('download', 'ic ic--sm')}DOWNLOAD PDF</button>
+      <button data-act="overlay" data-arg="notify:${id}">${ic('bell', 'ic ic--sm')}NOTIFICATIONS</button>
       <button class="is-danger" data-act="deleteFolder" data-arg="${id}">${ic('trash', 'ic ic--sm ic--danger')}DELETE</button>
     </div>`;
   },
 
   'person-menu'(id) {
     return `<div class="menu" style="right:14px;top:calc(var(--statusbar-h) + 56px)">
-      <button data-act="pick" data-arg="${id}">${ic('plus', 'ic ic--sm')}ADD TO FOLDER</button>
+      <button data-act="pick" data-arg="${id}">${ic('plus-bracket', 'ic ic--sm')}ADD TO FOLDER</button>
       <button data-act="go" data-arg="notes/${id}">${ic('note', 'ic ic--sm')}NOTES</button>
     </div>`;
   },
 
-  'select-folder'(personId) {
+  /* выбор каста: для одного человека или для всех людей подборки (personId = 'col', второй аргумент — подборка) */
+  'select-folder'(personId, colId) {
+    const col = personId === 'col' ? S.collection(colId) : null;
     return `<div class="sheet">
       <div class="sheet__grabber"></div>
-      <div class="sheet__label">SELECT FOLDER</div>
+      <div class="sheet__label">${col ? 'ADD ALL TO CAST' : 'SELECT FOLDER'}</div>
+      ${col ? `<div class="sheet__sub">${esc(col.name.toUpperCase())} · ${col.people.length} ${col.people.length === 1 ? 'PERSON' : 'PEOPLE'}</div>` : ''}
       ${S.state.folders.map(f => `
-        <div class="sheet-row" data-act="pickFolder" data-arg="${f.id}">
-          <span><span class="px">${esc(f.name.toUpperCase())}</span></span>
-          <span class="checkbox${ui.sheetPicked.includes(f.id) ? ' is-on' : ''}"></span>
-        </div>`).join('')}
-      <div class="sheet-row" data-act="go" data-arg="folder-new">
-        <span style="display:flex;align-items:center;gap:10px">${ic('plus')}<span class="px">NEW FOLDER</span></span>
-      </div>
+        <button class="role-row role-row--radio${ui.sheetPicked.includes(f.id) ? ' is-on' : ''}" data-act="pickFolder" data-arg="${f.id}">
+          ${pick(ui.sheetPicked.includes(f.id))}<span class="px">${esc(f.name.toUpperCase())}</span>
+        </button>`).join('')}
+      <button class="role-row role-row--plus" data-act="newFolder">
+        ${ic('plus-bracket')}<span class="px">NEW FOLDER</span>
+      </button>
       <div class="sheet__footer">
         <button class="btn btn--primary${ui.sheetPicked.length ? '' : ' btn--disabled'}"
-                data-act="confirmPick" data-arg="${personId}">ADD</button>
+                data-act="confirmPick" data-arg="${col ? 'col:' + col.id : personId}">ADD</button>
       </div>
     </div>`;
   },
 
-  role(folderId, personId) {
-    const c = S.folder(folderId).candidates.find(c => c.personId === personId);
-    const p = D.byId.person[personId];
-    const row = r => `
-          <button class="role-row${c.role === r ? ' is-on' : ''}"
-                  data-act="setRole" data-arg="${folderId}:${personId}:${encodeURIComponent(r)}">
-            ${ic('check')}<span>${esc(r || 'No role')}</span></button>`;
-    return `<div class="sheet" style="padding-bottom:20px">
-      <div class="sheet__grabber"></div>
-      <div style="text-align:center">
-        <div style="font-size:19px;font-weight:600;color:var(--text-primary)">${esc(titleCase(p.name))}</div>
-        <div style="font-size:15px;color:var(--text-muted);margin-top:2px">Role</div>
-      </div>
-      <div style="margin-top:10px;max-height:330px;overflow:auto">
-        <div class="sheet__sub">CAST</div>
-        ${S.state.roles.map(row).join('')}
-        <div class="sheet__sub">CREW</div>
-        ${S.CREW_ROLES.map(row).join('')}
-        ${row('')}
-      </div>
-      <div style="display:flex;gap:10px;margin-top:16px">
-        <input id="role-new" type="text" placeholder="Role or character name" class="plain-input">
-        <button class="plain-btn" data-act="addRole" data-arg="${folderId}:${personId}">Add</button>
-      </div>
-    </div>`;
-  },
-
-  /* «+» при добавлении в каст: сразу выбираем, на какую роль.
-     Сверху роли этого каста, ниже остальные известные, внизу — новая роль */
+  /* «+» при добавлении в каст: сразу выбираем, на какую роль */
   addAs(folderId, personId) {
     const f = S.folder(folderId);
     const p = D.byId.person[personId];
-    const here = [...new Set(f.candidates.map(c => c.role).filter(Boolean))]
-      .sort((a, b) => S.roleOrder(a) - S.roleOrder(b));
-    const other = [...S.state.roles, ...S.CREW_ROLES].filter(r => !here.includes(r));
-    const count = r => f.candidates.filter(c => c.role === r).length;
-    const row = r => `<button class="role-row" data-act="addAs" data-arg="${folderId}:${personId}:${encodeURIComponent(r)}">
-        ${ic('plus')}<span class="px">${esc(r || 'NO ROLE')}</span>
-        ${here.includes(r) ? `<span class="role-row__count">${count(r)}</span>` : ''}</button>`;
-    return `<div class="sheet" style="padding-bottom:20px">
-      <div class="sheet__grabber"></div>
-      <div class="sheet__label">ADD AS</div>
-      <div class="sheet__sub">${esc(p.name)} → ${esc(f.name.toUpperCase())}</div>
-      <div class="role-new">
-        <input id="role-new" type="text" class="role-new__input" placeholder="NEW ROLE OR CHARACTER" autocomplete="off">
-        <button class="btn btn--primary role-new__btn" data-act="addAsNew" data-arg="${folderId}:${personId}">ADD</button>
-      </div>
-      <div style="max-height:360px;overflow:auto">
-        ${here.length ? `<div class="sheet__sub" style="padding-top:12px">IN THIS CAST</div>${here.map(row).join('')}` : ''}
-        ${other.length ? `<div class="sheet__sub" style="padding-top:12px">${here.length ? 'OTHER ROLES' : 'ROLES'}</div>${other.map(row).join('')}` : ''}
-        ${row('')}
-      </div>
-    </div>`;
+    return rolePicker(f, personId, {
+      label: 'ADD AS', sub: `${p.name} → ${f.name.toUpperCase()}`,
+      act: 'addAs', newAct: 'addAsNew',
+    });
+  },
+
+  /* смена роли — тот же шит, что и при добавлении; текущая роль отмечена галочкой */
+  role(folderId, personId) {
+    const f = S.folder(folderId);
+    const c = c0(f, personId);
+    const p = D.byId.person[personId];
+    return rolePicker(f, personId, {
+      label: 'CHANGE ROLE', sub: `${p.name} · ${c.role || 'NO ROLE'}`,
+      act: 'setRole', newAct: 'addRole', current: c.role || '',
+    });
   },
 
   /* тап по названию роли: переименовать или удалить вместе со всеми */
@@ -734,37 +972,74 @@ const OVERLAYS = {
         <input id="role-rename" type="text" class="role-new__input" value="${esc(role)}" autocomplete="off">
         <button class="btn btn--primary role-new__btn" data-act="renameRole" data-arg="${folderId}:${roleEnc}">SAVE</button>
       </div>
-      <button class="role-row is-danger" data-act="deleteRole" data-arg="${folderId}:${roleEnc}">
-        ${ic('trash', 'ic ic--danger')}<span class="px">${sure
+      ${closedLine(S.folder(folderId), role)}
+      <button class="role-row is-danger role-row--remove" data-act="deleteRole" data-arg="${folderId}:${roleEnc}">
+        ${ic('x-bracket')}<span class="px">${sure
           ? `TAP AGAIN TO DELETE ${n} ${n === 1 ? 'PERSON' : 'PEOPLE'}`
           : `DELETE ROLE AND ${n} ${n === 1 ? 'PERSON' : 'PEOPLE'}`}</span></button>
     </div>`;
   },
 
+  /* шит кандидата: тир и статус в одном месте, у каждого — кто и когда поменял */
   status(folderId, personId) {
     const f = S.folder(folderId);
     const c = c0(f, personId);
     const p = D.byId.person[personId];
-    const by = f.members.find(m => m.id === c.statusBy);
-    const when = c.statusAt ? new Date(c.statusAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+    const byLine = (id, at, what) => byLineHTML(f, id, at, what);
+    /* 3.12: роль закрыта на нём — тир, статус и выбор роли не нужны: решение принято.
+       Роль — подписью под именем; поменять что-то можно, только открыв роль снова (REOPEN <РОЛЬ>) */
+    const cl = S.roleClosure(f, c.role || '');
+    const locked = !!cl && cl.personId === personId;
+    return `<div class="sheet-scroller">
+      <div class="sheet-spacer" data-act="closeOverlay"></div>
+      <div class="sheet sheet--tall cand-sheet${locked ? ' sheet--fit' : ''}">
+      <div class="sheet-top">
+        <div class="sheet__grabber"></div>
+        <div class="cand-sheet__head" data-act="go" data-arg="person/${personId}">
+          ${photo(p, 'cand-sheet__photo')}
+          <div class="cand-sheet__who">
+            <span class="cand-sheet__name">${esc(p.name)}</span>
+            ${locked ? `<span class="cand-sheet__role">${esc(c.role)}</span>` : ''}
+          </div>
+        </div>
+      </div>
+      ${locked ? '' : `
+      <div class="sheet__sub">TIER</div>
+      <div class="tier-seg">
+        ${[1, 2, 3].map(t => `<button class="tier-seg__btn tier-seg__btn--${t}${c.tier === t ? ' is-on' : ''}"
+            data-act="setTier" data-arg="${folderId}:${personId}:${t}" aria-label="Tier ${t}">
+            <span class="tier-seg__top"></span>
+            <span class="tier-seg__body"><span class="tier-seg__num">T${t}</span></span></button>`).join('')}
+      </div>
+      <div class="tier-by">${tierByLine(f, c)}</div>
+      <div class="sheet__sub">STATUS</div>
+      ${S.STATUSES.map(st => `
+        <button class="role-row role-row--radio${c.status === st.id ? ' is-on' : ''}"
+                data-act="setStatus" data-arg="${folderId}:${personId}:${st.id}">
+          ${pick(c.status === st.id)}<span class="px">${st.label}</span></button>`).join('')}
+      ${c.status ? byLine(c.statusBy, c.statusAt, 'CHANGED') : c.statusBy ? byLine(c.statusBy, c.statusAt, 'REMOVED') : ''}
+      <div class="sheet__sub">ROLE</div>
+      <div class="role-list">${roleListHTML(f, personId, {
+        act: 'setRole', newAct: 'addRole', current: c.role || '',
+      })}</div>`}
+      ${castingBlock(f, c)}
+      <button class="role-row is-danger role-row--remove cand-remove" data-act="removeCand" data-arg="${folderId}:${personId}">
+        ${ic('x-bracket')}<span class="px">REMOVE FROM CAST</span></button>
+      ${castBar(f, c)}
+      </div>
+    </div>`;
+  },
+
+  /* уведомления по касту: что присылать мне. В прототипе хранится у каста, в продукте — своя у каждого участника */
+  notify(folderId) {
+    const f = S.folder(folderId);
+    const cur = f.notify || 'all';
     return `<div class="sheet" style="padding-bottom:20px">
       <div class="sheet__grabber"></div>
-      <div style="text-align:center">
-        <div style="font-size:19px;font-weight:600;color:var(--text-primary)">${esc(titleCase(p.name))}</div>
-        <div style="font-size:15px;color:var(--text-muted);margin-top:2px">${esc(c.role || 'No role')}</div>
-      </div>
-      <div style="margin-top:10px">
-        ${S.STATUSES.map(st => `
-          <button class="role-row${c.status === st.id ? ' is-on' : ''}"
-                  data-act="setStatus" data-arg="${folderId}:${personId}:${st.id}">
-            ${ic('check')}<span class="px">${st.label}</span></button>`).join('')}
-      </div>
-      ${c.status && by ? `<div class="status-by">${avatar(by, 'ava')}
-        <span>CHANGED BY ${esc(by.name)}${when ? ' · ' + when : ''}</span></div>` : ''}
-      <div class="sheet__footer">
-        <button class="plain-btn" style="width:100%" data-act="overlay" data-arg="role:${folderId}:${personId}">
-          CHANGE ROLE</button>
-      </div>
+      <div class="sheet__label">NOTIFICATIONS</div>
+      <div class="sheet__sub">${esc(f.name.toUpperCase())} · WHAT TO SEND YOU</div>
+      ${NOTIFY.map(o => `<button class="role-row role-row--radio${cur === o.id ? ' is-on' : ''}"
+          data-act="setNotify" data-arg="${folderId}:${o.id}">${pick(cur === o.id)}<span class="px">${o.label}</span></button>`).join('')}
     </div>`;
   },
 
@@ -774,10 +1049,9 @@ const OVERLAYS = {
     const items = f.candidates.filter(c => (c.role || '') === role && !c.parked);
     const on = ui.filter[filterKey(f, role)] || '';
     const opt = (id, label, n) => `
-      <button class="role-row${on === id ? ' is-on' : ''}"
+      <button class="role-row role-row--radio${on === id ? ' is-on' : ''}"
               data-act="setFilter" data-arg="${folderId}:${roleEnc}:${id}">
-        ${ic('check')}<span class="px">${label}</span>
-        <span class="role-row__count">${n}</span></button>`;
+        ${pick(on === id)}<span class="px">${label} (${n})</span></button>`;
     return `<div class="sheet" style="padding-bottom:20px">
       <div class="sheet__grabber"></div>
       <div class="sheet__label">${esc(role || 'NO ROLE')} · STATUS</div>
@@ -789,28 +1063,27 @@ const OVERLAYS = {
   reason(folderId, personId) {
     const c = c0(S.folder(folderId), personId);
     const p = D.byId.person[personId];
-    return `<div class="dialog dialog--sf">
-      <h3>Reason</h3>
-      <p>Why you ranked ${esc(titleCase(p.name))} like this — visible to all participants.</p>
-      <textarea id="reason-text" placeholder="Add reason…">${esc((c.comments || {}).me || '')}</textarea>
-      <div class="dialog__actions">
-        <button class="btn btn--sf" style="background:var(--bg-subtle);color:var(--text-primary)" data-act="closeOverlay">Cancel</button>
-        <button class="btn btn--sf" style="background:var(--bg-accent);color:var(--text-on-accent)"
-                data-act="saveReason" data-arg="${folderId}:${personId}">Save</button>
+    /* общий нижний шит: подпись, подзаголовок, поле, SAVE; отмена — крестиком */
+    return `<div class="sheet" style="padding-bottom:20px">
+      <div class="sheet__grabber"></div>
+      <div class="sheet__label">COMMENT</div>
+      <div class="sheet__sub">${esc(p.name)} · WHY THIS RANK · VISIBLE TO ALL PARTICIPANTS</div>
+      <div class="role-new role-new--text">
+        <textarea id="reason-text" class="role-new__input sheet-text" rows="1" placeholder="ADD COMMENT">${esc((c.comments || {}).me || '')}</textarea>
+        <button class="btn btn--primary role-new__btn" data-act="saveReason" data-arg="${folderId}:${personId}">SAVE</button>
       </div>
     </div>`;
   },
 
   goal(folderId) {
     const f = S.folder(folderId);
-    return `<div class="dialog dialog--sf">
-      <h3>Goal</h3>
-      <p>Что мы ищем в этом проекте — видно всем участникам.</p>
-      <textarea id="goal-text" maxlength="1000" placeholder="Set up your plan">${esc(f.goal)}</textarea>
-      <div class="dialog__actions">
-        <button class="btn btn--sf" style="background:var(--bg-subtle);color:var(--text-primary)" data-act="closeOverlay">Cancel</button>
-        <button class="btn btn--sf" style="background:var(--bg-accent);color:var(--text-on-accent)"
-                data-act="saveGoal" data-arg="${folderId}">Save</button>
+    return `<div class="sheet" style="padding-bottom:20px">
+      <div class="sheet__grabber"></div>
+      <div class="sheet__label">GOAL</div>
+      <div class="sheet__sub">${esc(f.name.toUpperCase())} · WHAT WE ARE LOOKING FOR · VISIBLE TO ALL PARTICIPANTS</div>
+      <div class="role-new role-new--text">
+        <textarea id="goal-text" class="role-new__input sheet-text" rows="1" maxlength="1000" placeholder="SET UP YOUR PLAN">${esc(f.goal)}</textarea>
+        <button class="btn btn--primary role-new__btn" data-act="saveGoal" data-arg="${folderId}">SAVE</button>
       </div>
     </div>`;
   },
@@ -823,13 +1096,13 @@ const OVERLAYS = {
       ${f.members.map(m => `<div class="sheet-row">
         <span style="display:flex;align-items:center;gap:12px">
           ${avatar(m, 'ava ava--sm')}<span class="px">${esc(m.name)}</span>
-          ${m.me ? '<span class="caption">это ты</span>' : ''}
+          ${m.me ? '<span class="caption">you</span>' : ''}
         </span>
-        <span class="caption">вес ${m.weight}</span>
+        <span class="caption">weight ${m.weight}</span>
       </div>`).join('')}
       <div class="sheet__footer">
         <button class="btn btn--primary btn--disabled" data-act="toast"
-                data-arg="Приглашений в прототипе нет">INVITE</button>
+                data-arg="Invites are not in the prototype">INVITE</button>
       </div>
     </div>`;
   },
@@ -843,13 +1116,12 @@ const OVERLAYS = {
       <div class="sheet__label">SAVE TO COLLECTION</div>
       <div class="sheet__sub">${esc(title)}</div>
       ${S.state.collections.map(c => `
-        <div class="sheet-row" data-act="pickCol" data-arg="${c.id}">
-          <span class="px">${esc(c.name.toUpperCase())} (${c.people.length + c.movies.length})</span>
-          <span class="checkbox${ui.sheetCols.includes(c.id) ? ' is-on' : ''}"></span>
-        </div>`).join('')}
-      <div class="sheet-row" data-act="newColFromSheet" data-arg="${kind}:${id}">
-        <span style="display:flex;align-items:center;gap:10px">${ic('plus')}<span class="px">NEW COLLECTION</span></span>
-      </div>
+        <button class="role-row role-row--radio${ui.sheetCols.includes(c.id) ? ' is-on' : ''}" data-act="pickCol" data-arg="${c.id}">
+          ${pick(ui.sheetCols.includes(c.id))}<span class="px">${esc(c.name.toUpperCase())} (${c.people.length + c.movies.length})</span>
+        </button>`).join('')}
+      <button class="role-row role-row--plus" data-act="newColFromSheet" data-arg="${kind}:${id}">
+        ${ic('plus-bracket')}<span class="px">NEW COLLECTION</span>
+      </button>
       <div class="sheet__footer">
         <button class="btn btn--primary${any || saved ? '' : ' btn--disabled'}"
                 data-act="confirmCols" data-arg="${kind}:${id}">${any || !saved ? 'SAVE' : 'REMOVE FROM SAVED'}</button>
@@ -857,8 +1129,19 @@ const OVERLAYS = {
     </div>`;
   },
 
+  /* меню строки подборки: выпадает под «⋯» этой строки (или над ней, если внизу экрана нет места) */
+  'col-item-menu'(cid, kind, id) {
+    const at = ui.menuAt || { top: 120, right: 14 };
+    return `<div class="menu menu--anchored" style="right:${at.right}px;top:${at.top}px">
+      ${kind === 'people' ? `<button data-act="pick" data-arg="${id}">${ic('plus-bracket', 'ic ic--sm')}ADD TO CAST</button>` : ''}
+      <button class="is-danger" data-act="uncollect" data-arg="${cid}:${kind}:${id}">${ic('trash', 'ic ic--sm ic--danger')}REMOVE</button>
+    </div>`;
+  },
+
   'collection-menu'(id) {
+    const n = S.collection(id).people.length;
     return `<div class="menu" style="right:14px;top:calc(var(--statusbar-h) + 56px)">
+      ${n ? `<button data-act="addAllToCast" data-arg="${id}">${ic('plus-bracket', 'ic ic--sm')}ADD ALL TO CAST</button>` : ''}
       <button class="is-danger" data-act="deleteCollection" data-arg="${id}">${ic('trash', 'ic ic--sm ic--danger')}DELETE</button>
     </div>`;
   },
@@ -870,15 +1153,15 @@ const OVERLAYS = {
     const byId = Object.fromEntries(f.members.map(m => [m.id, m]));
     return `<div class="sheet">
       <div class="sheet__grabber"></div>
-      <div class="sheet__label">${esc(p.name)} · КОММЕНТАРИИ</div>
+      <div class="sheet__label">${esc(p.name)} · COMMENTS</div>
       ${list.length ? list.map(({ id, text }) => `<div class="cmt">
         <div class="cmt__who">${avatar(byId[id] || { name: '?' }, 'ava')}
           <span class="px">${esc((byId[id] || {}).name || id)}</span></div>
         <p class="cmt__text">${esc(text)}</p>
-      </div>`).join('') : '<p class="caption" style="padding:16px 0">Пока никто не комментировал.</p>'}
+      </div>`).join('') : '<p class="caption" style="padding:16px 0">No comments yet.</p>'}
       <div class="sheet__footer">
         <button class="btn btn--primary" data-act="overlay" data-arg="reason:${folderId}:${personId}">
-          ${(c0(f, personId).comments || {}).me ? 'ИЗМЕНИТЬ СВОЙ' : 'ДОБАВИТЬ СВОЙ'}</button>
+          ${(c0(f, personId).comments || {}).me ? 'EDIT MINE' : 'ADD MINE'}</button>
       </div>
     </div>`;
   },
@@ -899,7 +1182,7 @@ const OVERLAYS = {
       ${missing.map(m => `<div class="sheet-row" style="opacity:.5">
         <span style="display:flex;align-items:center;gap:12px">
           ${avatar(m, 'ava ava--sm')}<span class="px">${esc(m.name)}</span></span>
-        <span class="caption">не голосовал</span>
+        <span class="caption">not voted</span>
       </div>`).join('')}
     </div>`;
   },
@@ -924,7 +1207,7 @@ const OVERLAYS = {
     return `<div class="sheet share">
       <div class="share__head">
         <span class="share__title">SHARE</span>
-        <button class="share__close" data-act="closeOverlay" aria-label="Закрыть">${ic('close')}</button>
+        ${closeBtn()}
       </div>
       <div class="share__line">
         <div class="share__invite">
@@ -954,10 +1237,10 @@ const OVERLAYS = {
     return `<div class="sheet" style="padding-bottom:20px">
       <div class="sheet__grabber"></div>
       <div class="sheet__label">${isLink ? 'ANYONE WITH LINK' : esc(m.name)}</div>
-      ${opts.map(o => `<button class="role-row${cur === o.id ? ' is-on' : ''}"
-          data-act="setAccess" data-arg="${folderId}:${who}:${o.id}">${ic('check')}<span class="px">${o.label}</span></button>`).join('')}
-      ${isLink ? '' : `<button class="role-row is-danger" data-act="setAccess" data-arg="${folderId}:${who}:remove">
-          ${ic('trash', 'ic ic--danger')}<span class="px">REMOVE FROM PROJECT</span></button>`}
+      ${opts.map(o => `<button class="role-row role-row--radio${cur === o.id ? ' is-on' : ''}"
+          data-act="setAccess" data-arg="${folderId}:${who}:${o.id}">${pick(cur === o.id)}<span class="px">${o.label}</span></button>`).join('')}
+      ${isLink ? '' : `<button class="role-row is-danger role-row--remove" data-act="setAccess" data-arg="${folderId}:${who}:remove">
+          ${ic('x-bracket')}<span class="px">REMOVE FROM PROJECT</span></button>`}
     </div>`;
   },
 };
@@ -969,38 +1252,63 @@ const ACTIONS = {
   go: a => { closeOverlay(); a === 'back' ? history.back() : go(a); },
   toast: a => showToast(a),
   closeOverlay,
-  overlay: a => { ui.overlayArg = a.split(':'); ui.overlay = true; renderOverlay(); },
+  overlay: a => { ui.menuAt = menuAnchor(ui.actEl); ui.overlayArg = a.split(':'); ui.overlay = true; renderOverlay(); },
   clearQ: a => { ui.q[a] = ''; ui.searchAll = false; render(); $(`[data-q="${a}"]`)?.focus(); },
   searchAll: () => { ui.searchAll = !ui.searchAll; render(); },
 
+  newFolder: () => {
+    ui.overlayArg = ['folder-new']; ui.overlay = true; renderOverlay();
+    $('#folder-name')?.focus();
+  },
   addTag: () => {
     ui.newName = $('#folder-name').value;
     const v = $('#folder-tag').value.trim().toUpperCase();
     if (v && !ui.newTags.includes(v)) ui.newTags.push(v);
-    render();
+    renderOverlay();
+    $('#folder-tag')?.focus();
   },
-  dropTag: a => { ui.newName = $('#folder-name').value; ui.newTags.splice(+a, 1); render(); },
+  dropTag: a => { ui.newName = $('#folder-name').value; ui.newTags.splice(+a, 1); renderOverlay(); },
   createFolder: () => {
     const name = $('#folder-name').value.trim();
-    if (!name) { showToast('Введи название проекта'); return; }
+    if (!name) { showToast('Enter a cast name', 'error'); return; }
     const f = S.createFolder(name, ui.newTags);
     ui.newName = ''; ui.newTags = [];
+    closeOverlay();
     go('f/' + f.id);
   },
-  deleteFolder: a => { closeOverlay(); S.deleteFolder(a); showToast('Проект удалён'); go('folders'); },
+  /* письмо открывается в почтовом приложении телефона: тема — название каста, в теле — роли и кандидаты */
+  emailCast: a => {
+    const f = S.folder(a); closeOverlay();
+    const lines = castLines(f);
+    const link = document.createElement('a');
+    link.href = `mailto:?subject=${encodeURIComponent(f.name + ' — cast')}&body=${encodeURIComponent(lines.join('\n'))}`;
+    link.click();
+  },
+  pdfCast: a => {
+    const f = S.folder(a); closeOverlay();
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(castPdf(castLines(f)));
+    link.download = f.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '-cast.pdf';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    showToast('PDF downloaded');
+  },
+  deleteFolder: a => { closeOverlay(); S.deleteFolder(a); showToast('Cast deleted'); go('folders'); },
 
   setAddCol: a => { ui.addCol = a; render(); },
   addAs: a => {
     const [fid, pid, roleEnc] = a.split(':');
     const role = decodeURIComponent(roleEnc);
+    if (role && !S.isCrewRole(role)) S.addRole(fid, role);   /* типовая роль становится ролью каста */
     S.addCandidate(fid, pid, 'me', role);
     closeOverlay(); render();
     showToast(`${D.byId.person[pid].name} → ${role || 'NO ROLE'}`);
   },
   addAsNew: a => {
     const v = $('#role-new').value;
-    if (!v.trim()) { showToast('Напиши роль'); return; }
-    const r = S.isCrewRole(v.trim().toUpperCase()) ? v.trim().toUpperCase() : S.addRole(v);
+    if (!v.trim()) { showToast('Enter a role', 'error'); return; }
+    const fid = a.split(':')[0];
+    const r = S.isCrewRole(v.trim().toUpperCase()) ? v.trim().toUpperCase() : S.addRole(fid, v);
     ACTIONS.addAs(a + ':' + encodeURIComponent(r));
   },
   renameRole: a => {
@@ -1019,7 +1327,7 @@ const ACTIONS = {
     ui.confirmDelRole = '';
     const n = S.deleteRole(fid, role);
     closeOverlay(); render();
-    showToast(`Роль ${role} удалена, убрано: ${n}`);
+    showToast(`Role ${role} deleted, removed: ${n}`);
   },
   addToFolder: a => {
     const [fid, pid] = a.split(':');
@@ -1027,7 +1335,7 @@ const ACTIONS = {
     showToast(`${D.byId.person[pid].name} → ${S.folder(fid).name}`);
   },
   pick: a => {
-    if (!S.state.folders.length) { showToast('Сначала создай проект'); go('folder-new'); return; }
+    if (!S.state.folders.length) { showToast('Create a cast first', 'error'); ACTIONS.newFolder(); return; }
     ui.sheetPicked = [];
     ui.overlayArg = ['select-folder', a]; ui.overlay = true; renderOverlay();
   },
@@ -1038,22 +1346,107 @@ const ACTIONS = {
   },
   confirmPick: a => {
     if (!ui.sheetPicked.length) return;
-    ui.sheetPicked.forEach(fid => S.addCandidate(fid, a));
     const names = ui.sheetPicked.map(fid => S.folder(fid).name).join(', ');
+    /* все люди подборки: кто уже в касте — пропускаем, роль ставится по отделу, как при обычном добавлении */
+    if (a.startsWith('col:')) {
+      const people = S.collection(a.slice(4)).people;
+      let added = 0;
+      ui.sheetPicked.forEach(fid => people.forEach(pid => { if (S.addCandidate(fid, pid) !== false) added++; }));
+      const skipped = people.length * ui.sheetPicked.length - added;
+      closeOverlay();
+      showToast(`Added to ${names}: ${added}${skipped ? `, already there: ${skipped}` : ''}`);
+      return;
+    }
+    ui.sheetPicked.forEach(fid => S.addCandidate(fid, a));
     closeOverlay();
-    showToast(`Добавлено в «${names}»`);
+    showToast(`Added to ${names}`);
+  },
+  /* «⋯» подборки → ADD ALL TO CAST: тот же выбор каста, что для одного человека */
+  addAllToCast: a => {
+    if (!S.state.folders.length) { closeOverlay(); showToast('Create a cast first', 'error'); ACTIONS.newFolder(); return; }
+    ui.sheetPicked = [];
+    ui.overlayArg = ['select-folder', 'col', a]; ui.overlay = true; renderOverlay();
   },
 
   setRole: a => {
     const [fid, pid, role] = a.split(':');
-    S.setCandidate(fid, pid, { role: decodeURIComponent(role) });
+    const r = decodeURIComponent(role);
+    if (r && !S.isCrewRole(r)) S.addRole(fid, r);
+    S.setCandidate(fid, pid, { role: r });
     closeOverlay();
+  },
+  /* тир: повторный тап снимает; шит не закрываем — следом обычно ставят статус */
+  setTier: a => {
+    const [fid, pid, t] = a.split(':');
+    const c = c0(S.folder(fid), pid);
+    const next = c.tier === +t ? '' : +t;
+    S.setTier(fid, pid, next);
+    const fresh = c0(S.folder(fid), pid);
+    /* шит не перерисовываем: меняем только классы ступенек и строку «SET BY».
+       Тогда заливка идёт CSS-переходом — и у новой ступеньки, и у той, что гаснет,
+       а окно не прыгает по высоте и фото не мигает */
+    document.querySelectorAll('.tier-seg__btn').forEach((b, i) => b.classList.toggle('is-on', next === i + 1));
+    const by = document.querySelector('.tier-by');
+    if (by) by.innerHTML = tierByLine(S.folder(fid), fresh);
+  },
+  /* [+] NEW ROLE: показать или спрятать поле новой роли. Окно не перерисовываем — прокрутка остаётся на месте */
+  toggleNewRole: () => {
+    const box = document.querySelector('#overlays .role-new');
+    if (!box) return;
+    box.hidden = !box.hidden;
+    if (!box.hidden) box.querySelector('input').focus();
+  },
+  /* убрать из каста: тир, статус, роль и комментарии пропадут, поэтому — со второго нажатия.
+     Первое нажатие меняет подпись прямо в окне, окно не перерисовывается */
+  removeCand: a => {
+    const btn = document.querySelector('#overlays .cand-remove');
+    if (!btn.classList.contains('is-confirm')) {
+      btn.classList.add('is-confirm');
+      btn.querySelector('.px').textContent = 'TAP AGAIN TO REMOVE';
+      return;
+    }
+    const [fid, pid] = a.split(':');
+    const name = D.byId.person[pid].name;
+    S.removeCandidate(fid, pid);
+    closeOverlay();
+    render();
+    showToast(`${titleCase(name)} removed from cast`);
+  },
+  setNotify: a => {
+    const [fid, id] = a.split(':');
+    S.updateFolder(fid, { notify: id });
+    closeOverlay();
+    showToast(NOTIFY.find(o => o.id === id).toast);
   },
   setStatus: a => {
     const [fid, pid, st] = a.split(':');
     const c = c0(S.folder(fid), pid);
     S.setStatus(fid, pid, c.status === st ? '' : st);
     closeOverlay();
+  },
+  closeRole: a => {
+    const [fid, pid] = a.split(':');
+    const c = c0(S.folder(fid), pid);
+    S.closeRole(fid, c.role, pid);
+    delete ui.expanded[fid + '|' + c.role];
+    closeOverlay();
+    render();
+    showToast(`${c.role} closed: ${titleCase(D.byId.person[pid].name)}`);
+  },
+  reopenRole: a => {
+    const [fid, roleEnc] = a.split(':');
+    const role = decodeURIComponent(roleEnc);
+    S.reopenRole(fid, role);
+    delete ui.expanded[fid + '|' + role];
+    closeOverlay();
+    render();
+    showToast(`${role} reopened`);
+  },
+  toggleClosed: a => {
+    const [fid, roleEnc] = a.split(':');
+    const k = fid + '|' + decodeURIComponent(roleEnc);
+    ui.expanded[k] = !ui.expanded[k];
+    render();
   },
   setFilter: a => {
     const [fid, roleEnc, st] = a.split(':');
@@ -1064,7 +1457,7 @@ const ACTIONS = {
   addRole: a => {
     const v = $('#role-new').value;
     if (!v.trim()) return;
-    ACTIONS.setRole(a + ':' + encodeURIComponent(S.addRole(v)));
+    ACTIONS.setRole(a + ':' + encodeURIComponent(S.addRole(a.split(':')[0], v)));
   },
   saveReason: a => {
     const [fid, pid] = a.split(':');
@@ -1076,7 +1469,7 @@ const ACTIONS = {
   togglePicking: a => {
     const f = S.folder(a);
     S.updateFolder(a, { closed: !f.closed });
-    showToast(f.closed ? 'Открыт заново' : 'Закрыт — только чтение');
+    showToast(f.closed ? 'Reopened' : 'Closed — read only');
   },
 
   /* шеринга по-настоящему нет: добавляем участников с голосами,
@@ -1094,12 +1487,12 @@ const ACTIONS = {
   invite: a => {
     const emails = $('#invite-emails').value.split(/[,\s;]+/).filter(Boolean);
     const bad = emails.filter(e => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e));
-    if (!emails.length) { showToast('Введи почту'); return; }
-    if (bad.length) { ui.inviteDraft = $('#invite-emails').value; showToast(`Не похоже на почту: ${bad[0]}`); return; }
+    if (!emails.length) { showToast('Enter an email', 'error'); return; }
+    if (bad.length) { ui.inviteDraft = $('#invite-emails').value; showToast(`Not an email: ${bad[0]}`, 'error'); return; }
     const added = S.invite(a, emails, ui.inviteAccess);
     ui.inviteDraft = '';
     renderOverlay();
-    showToast(added.length ? `Приглашено: ${added.length}` : 'Эти люди уже в проекте');
+    showToast(added.length ? `Invited: ${added.length}` : 'They are already in the cast');
   },
   setAccess: a => {
     const [fid, who, v] = a.split(':');
@@ -1111,7 +1504,7 @@ const ACTIONS = {
   copyLink: a => {
     const url = location.origin + location.pathname + '#f/' + a;
     try { navigator.clipboard.writeText(url); } catch (e) { /* нет доступа к буферу */ }
-    showToast('Ссылка скопирована — откроют те, у кого есть доступ');
+    showToast('Link copied — people with access can open it');
   },
 
   /* закладка не сохраняет сразу, а спрашивает, в какую подборку */
@@ -1119,7 +1512,7 @@ const ACTIONS = {
     const [kind, id] = a.split(':');
     if (!S.state.collections.length) {
       ui.pendingSave = { kind, id };
-      showToast('Сначала создай подборку');
+      showToast('Create a collection first', 'error');
       go('collection-new');
       return;
     }
@@ -1134,10 +1527,10 @@ const ACTIONS = {
   confirmCols: a => {
     const [kind, id] = a.split(':');
     const was = S.isSaved(kind, id);
-    if (!ui.sheetCols.length && !was) { showToast('Выбери подборку'); return; }
+    if (!ui.sheetCols.length && !was) { showToast('Choose a collection', 'error'); return; }
     S.setCollections(kind, id, ui.sheetCols);
     closeOverlay();
-    showToast(ui.sheetCols.length ? 'Сохранено' : 'Убрали из сохранёнок');
+    showToast(ui.sheetCols.length ? 'Saved' : 'Removed from saved');
   },
   newColFromSheet: a => {
     const [kind, id] = a.split(':');
@@ -1147,55 +1540,105 @@ const ACTIONS = {
   },
   createCollection: () => {
     const name = $('#col-name').value.trim();
-    if (!name) { showToast('Введи название подборки'); return; }
+    if (!name) { showToast('Enter a collection name', 'error'); return; }
     const c = S.createCollection(name);
     ui.newColName = '';
     if (ui.pendingSave) {
       const { kind, id } = ui.pendingSave;
       ui.pendingSave = null;
       S.setCollections(kind, id, [...S.collectionsOf(kind, id), c.id]);
-      showToast(`Сохранено в «${c.name}»`);
+      showToast(`Saved to ${c.name}`);
       history.back();
       return;
     }
     go('col/' + c.id);
   },
+  /* «⋯» у строки: запоминаем, где кнопка, чтобы меню выпало прямо под ней */
+  rowMenu: a => {
+    ui.menuAt = menuAnchor(ui.actEl);
+    ui.overlayArg = ['col-item-menu', ...a.split(':')]; ui.overlay = true; renderOverlay();
+  },
   uncollect: a => {
+    closeOverlay();
     const [cid, kind, id] = a.split(':');
     S.removeFromCollection(cid, kind, id);
-    showToast('Убрали из подборки');
+    showToast('Removed from collection');
   },
-  deleteCollection: a => { closeOverlay(); S.deleteCollection(a); showToast('Подборка удалена'); go('saved'); },
+  deleteCollection: a => { closeOverlay(); S.deleteCollection(a); showToast('Collection deleted'); go('saved'); },
 
   saveNote: a => {
     const [pid, nid] = a.split(':');
     const text = $('#note-text').value.trim();
-    if (!text) { showToast('Заметка пустая'); return; }
+    if (!text) { showToast('Note is empty', 'error'); return; }
     S.saveNote(pid, nid, text);
     go('notes/' + pid);
   },
   deleteNote: a => { const [pid, nid] = a.split(':'); S.deleteNote(pid, nid); },
 
-  resetDemo: () => { S.reset(); go('folders'); showToast('Демо-данные восстановлены'); },
+  resetDemo: () => { S.reset(); go('folders'); showToast('Demo data restored'); },
 };
 
 /* ============================ СЛУЖЕБНОЕ ============================ */
 
 function c0(f, personId) { return f.candidates.find(c => c.personId === personId); }
 
+/* каст текстом: для письма и PDF. Роли в том же порядке, что на экране, внутри — по рангу */
+function castLines(f) {
+  const st = id => (S.STATUSES.find(x => x.id === id) || {}).label || '';
+  const lines = [f.name.toUpperCase()];
+  if (f.goal) lines.push('GOAL: ' + f.goal);
+  roleGroups(f.candidates.filter(c => !c.parked), f).forEach(([role, items]) => {
+    const cl = S.roleClosure(f, role);
+    const cast = cl && D.byId.person[cl.personId];
+    lines.push('', `${role || 'NO ROLE'} (${items.length})${cast ? ' — CLOSED: ' + cast.name : ''}`);
+    items.forEach((c, i) => {
+      const p = D.byId.person[c.personId];
+      const meta = [c.tier ? 'T' + c.tier : '', st(c.status)].filter(Boolean).join(' · ');
+      lines.push(`#${i + 1} ${p ? p.name : c.personId}${meta ? ' — ' + meta : ''}`);
+    });
+  });
+  return lines;
+}
+
+/* минимальный PDF без библиотек: A4, моноширинный Courier (стандартный шрифт PDF, встраивать не нужно).
+   Только латиница — всё остальное заменяется на «?» */
+function castPdf(lines) {
+  const safe = t => t.replace(/—/g, '-').replace(/·/g, '|').replace(/[^\x20-\x7E]/g, '?').replace(/[\\()]/g, '\\$&');
+  const perPage = 52, pages = [];
+  for (let i = 0; i < lines.length; i += perPage) pages.push(lines.slice(i, i + perPage));
+  const objs = ['<< /Type /Catalog /Pages 2 0 R >>', '', '<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>'];
+  const kids = [];
+  pages.forEach((pl, pi) => {
+    const body = pl.map((l, i) => `${i === 0 && pi === 0 ? '/F1 16 Tf ' : i === 1 && pi === 0 ? '/F1 10 Tf ' : ''}(${safe(l)}) Tj T*`).join('\n');
+    const stream = `BT /F1 10 Tf 14 TL 50 792 Td\n${body}\nET`;
+    objs.push(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
+    objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ${objs.length} 0 R >>`);
+    kids.push(`${objs.length} 0 R`);
+  });
+  objs[1] = `<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${kids.length} >>`;
+  let out = '%PDF-1.4\n';
+  const offs = objs.map((o, i) => { const at = out.length; out += `${i + 1} 0 obj\n${o}\nendobj\n`; return at; });
+  const xref = out.length;
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + offs.map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('');
+  out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  return new Blob([out], { type: 'application/pdf' });
+}
+
 function titleCase(s) { return s.toLowerCase().replace(/(^|[\s-])\S/g, c => c.toUpperCase()); }
 
 let toastTimer;
-function showToast(text) {
+/* kind 'error' — красный тост: что-то не ввели или так нельзя (29.11). Остальные — зелёные */
+function showToast(text, kind) {
   const t = $('#toast');
   t.textContent = text;
+  t.classList.toggle('toast--error', kind === 'error');
   t.classList.add('is-open');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.remove('is-open'), 2200);
 }
 
 /* список доступа в шите шаринга при каждом новом открытии свёрнут */
-function closeOverlay() { ui.overlay = null; ui.shareOpen = false; ui.confirmDelRole = ''; renderOverlay(); }
+function closeOverlay() { ui.menuAt = null; ui.overlay = null; ui.shareOpen = false; ui.confirmDelRole = ''; renderOverlay(); }
 
 /* ============================ РЕНДЕР ============================ */
 
@@ -1256,8 +1699,13 @@ document.addEventListener('click', e => {
   if (!fn) return;
   e.preventDefault();
   e.stopPropagation();
+  ui.actEl = target;
   fn(target.dataset.arg);
 });
+
+/* поле комментария и цели растёт по тексту: начинается в одну строку, как поле роли */
+function growText(t) { t.style.height = 'auto'; t.style.height = Math.max(48, t.scrollHeight) + 'px'; }
+document.addEventListener('input', e => { if (e.target.classList && e.target.classList.contains('sheet-text')) growText(e.target); });
 
 document.addEventListener('input', e => {
   /* шаринг: INVITE активна, только когда введена почта */
@@ -1330,7 +1778,7 @@ function flip(rows, before, skip) {
 function renumber(list) {
   const seen = {};
   rowsOf(list).forEach(r => {
-    if (r.closest('.is-filtered')) return;   // в отфильтрованной роли позиции не трогаем
+    if (r.closest('.is-filtered, .is-closed')) return;   // в отфильтрованной роли позиции не трогаем
     const d = deptAbove(r);
     seen[d] = (seen[d] || 0) + 1;
     setRoll(r.querySelector('.roll'), seen[d]);
@@ -1359,7 +1807,7 @@ document.addEventListener('pointerdown', e => {
   drag = { el, list, handle, startY: e.clientY, dy: 0, moved: false, pointerId: e.pointerId };
   el.classList.add('is-lifting');
   el.style.transition = `transform .18s ${LIFT}`;
-  el.style.transform = 'scale(1.03)';
+  el.style.transform = 'scale(.96)';
 });
 
 document.addEventListener('pointermove', e => {
@@ -1370,12 +1818,12 @@ document.addEventListener('pointermove', e => {
     drag.moved = true;
     drag.el.style.transition = 'none';
   }
-  drag.el.style.transform = `translateY(${drag.dy}px) scale(1.03)`;
+  drag.el.style.transform = `translateY(${drag.dy}px) scale(.96)`;
 
   /* ищем соседа, через середину которого мы перешли */
   const rect = drag.el.getBoundingClientRect();
   const mid = rect.top + rect.height / 2;
-  const others = rowsOf(drag.list).filter(r => r !== drag.el && !r.closest('.is-filtered'));
+  const others = rowsOf(drag.list).filter(r => r !== drag.el && !r.closest('.is-filtered, .is-closed'));
   const target = others.find(r => {
     const b = r.getBoundingClientRect();
     const c = b.top + b.height / 2;
@@ -1393,11 +1841,11 @@ document.addEventListener('pointermove', e => {
   try { drag.handle.setPointerCapture(drag.pointerId); } catch (err) { /* жест уже закончился */ }
   /* строка переехала в DOM — компенсируем, чтобы она не прыгнула из-под курсора */
   drag.el.style.transition = 'none';
-  drag.el.style.transform = `translateY(${drag.dy}px) scale(1.03)`;
+  drag.el.style.transform = `translateY(${drag.dy}px) scale(.96)`;
   const topNow = drag.el.getBoundingClientRect().top;
   drag.startY += topNow - topWas;
   drag.dy = e.clientY - drag.startY;
-  drag.el.style.transform = `translateY(${drag.dy}px) scale(1.03)`;
+  drag.el.style.transform = `translateY(${drag.dy}px) scale(.96)`;
   flip(rows, before, drag.el);
   renumber(drag.list);
 });
@@ -1426,7 +1874,7 @@ function finishDrag(e) {
   });
 
   const fid = route().a;
-  S.setMyPicks(fid, rowsOf(list).filter(r => !r.closest('.is-filtered'))
+  S.setMyPicks(fid, rowsOf(list).filter(r => !r.closest('.is-filtered, .is-closed'))
     .map(r => ({ personId: r.dataset.cand, role: deptAbove(r) })));
   renumber(list);
 }
@@ -1464,10 +1912,33 @@ function setupSticky() {
   head.style.setProperty('--p', 1);
   const D = Math.max(1, h0 - stick.offsetHeight);
   stick.dataset.d = D;
+  /* заголовок роли прилипает ровно под сжатой шапкой (29.11). Липкий отступ браузер считает
+     от верха содержимого — то есть после верхнего отступа списка (h0), поэтому он отрицательный */
+  const line = Math.round(stick.getBoundingClientRect().bottom - sc.getBoundingClientRect().top);
+  sc.style.setProperty('--stick-top', (line - h0) + 'px');
+  sc.dataset.stickLine = line;
   sc.style.paddingTop = h0 + 'px';
   head.style.setProperty('--p', clamp01(sc.scrollTop / D).toFixed(3));
+  pushHeads(sc);
 }
 window.addEventListener('resize', setupSticky);
+
+/* следующий заголовок роли выталкивает прилипший вверх, а не накрывает его (29.11).
+   Низ прилипшего не опускается ниже верха следующего: сдвигаем прилипший вверх на величину нахлёста.
+   Совсем вытолкнутый уходит под шапку каста */
+function pushHeads(sc) {
+  if (!sc.dataset.stickLine) return;
+  const heads = [...sc.children].filter(n => n.classList.contains('dept-row'));
+  const line = sc.getBoundingClientRect().top + +sc.dataset.stickLine;
+  heads.forEach((h, i) => {
+    const next = heads[i + 1];
+    const prev = next && next.previousElementSibling;
+    if (!next || !prev) { h.style.transform = ''; return; }
+    const nextTop = prev.getBoundingClientRect().bottom + parseFloat(getComputedStyle(next).marginTop || 0);
+    const over = Math.min(h.offsetHeight, Math.max(0, line + h.offsetHeight - nextTop));
+    h.style.transform = over ? `translateY(${-over}px)` : '';
+  });
+}
 
 /* scroll не всплывает, поэтому слушаем на фазе перехвата */
 document.addEventListener('scroll', e => {
@@ -1477,6 +1948,7 @@ document.addEventListener('scroll', e => {
   if (!stick) return;
   const D = +stick.dataset.d || 100;
   stick.querySelector('.phead').style.setProperty('--p', clamp01(sc.scrollTop / D).toFixed(3));
+  pushHeads(sc);
 }, true);
 
 document.addEventListener('click', e => {
@@ -1484,7 +1956,13 @@ document.addEventListener('click', e => {
   if (sf && !e.target.closest('.sf__clear')) sf.querySelector('input')?.focus();
 });
 
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closeOverlay(); });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') closeOverlay();
+  /* Enter в поле новой роли — то же, что ADD */
+  if (e.key === 'Enter' && e.target.id === 'role-new') e.target.nextElementSibling?.click();
+  if (e.key === 'Enter' && e.target.id === 'folder-tag') ACTIONS.addTag();
+  if (e.key === 'Enter' && e.target.id === 'folder-name') ACTIONS.createFolder();
+});
 
 S.onChange(render);
 window.addEventListener('hashchange', () => { closeOverlay(); render(); });
