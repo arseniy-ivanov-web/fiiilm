@@ -406,7 +406,8 @@
       text: 'Two in. Go back to the cast.',
       when: () => onCast() && route().b === 'add' && !ui.overlay,
       done: () => onCast() && !route().b },
-    { id: 'rank', target: '#app .cand', next: 'NEXT',
+    /* пузырь — под последней карточкой, чтобы не закрывать вторую: ранжировать надо видя обе */
+    { id: 'rank', target: '#app .cand', under: '#app .cand', next: 'NEXT',
       text: 'Drag ⠿ to rank — #1 is your top choice. Tap a card to set tier, status and role.',
       when: () => onCast() && !route().b && !ui.overlay,
       done: () => flags().rank || S.isShared(cast()) },
@@ -498,10 +499,14 @@
   /* пузырь — под целью, если места хватает, иначе над ней; стрелка смотрит на цель */
   function place(st, target) {
     const pb = phone.getBoundingClientRect();
+    /* under — пузырь встаёт под всеми такими элементами разом (например, под всеми карточками каста) */
+    const all = st.under ? [...document.querySelectorAll(st.under)].map(el => el.getBoundingClientRect()) : [];
     /* окно снизу: где оно будет, когда доедет — по его высоте, а не по кадру анимации */
     const r = st.box && target.matches('.sheet')
       ? { top: pb.bottom - target.offsetHeight, bottom: pb.bottom, left: pb.left, width: pb.width }
-      : target.getBoundingClientRect();
+      : all.length
+        ? { top: all[0].top, bottom: Math.max(...all.map(x => x.bottom)), left: all[0].left, width: all[0].width }
+        : target.getBoundingClientRect();
     bubble.classList.toggle('is-right', st.place === 'right');
     bubble.classList.toggle('is-free', st.place === 'bottom');
     /* справа от цели: пузырь в одну строку с ней, стрелка смотрит влево */
@@ -517,13 +522,15 @@
     bubble.style.width = w + 'px';
     bubble.style.left = '16px';
     const h = bubble.offsetHeight;
-    /* внизу экрана, без стрелки: подсказка про экран целиком, ничего на нём не закрывает */
-    if (st.place === 'bottom') {
+    const below = r.bottom - pb.top + 12;
+    /* внизу экрана, без стрелки: подсказка про экран целиком, ничего на нём не закрывает.
+       Сюда же — если под всеми карточками места нет: лучше без стрелки, чем поверх карточки */
+    if (st.place === 'bottom' || (st.under && below + h > pb.height - 24)) {
+      bubble.classList.add('is-free');
       bubble.style.top = (pb.height - h - 48) + 'px';
       bubble.classList.remove('is-above');
       return;
     }
-    const below = r.bottom - pb.top + 12;
     const above = r.top - pb.top - 12 - h;
     const up = st.place === 'above' || below + h > pb.height - 24;
     bubble.style.top = Math.max(8, up ? above : below) + 'px';
